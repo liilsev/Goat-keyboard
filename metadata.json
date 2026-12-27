@@ -1,0 +1,6 @@
+{
+  "name": "Goat Keyboard",
+  "description": "Clear frosted glass keyboard with customizable blur, tactile haptic feedback, and 120+ world languages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

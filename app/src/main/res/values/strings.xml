@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Goat Keyboard</string>
+    <string name="ime_label">Goat Keyboard</string>
+    <string name="ime_subtype_en_us">English (US)</string>
+    <string name="ime_subtype_multilingual">Multilingual (120+ Languages)</string>
+    <string name="studio_tab_playground">Studio</string>
+    <string name="studio_tab_glass">Customize</string>
+    <string name="studio_tab_languages">Languages</string>
+    <string name="ime_status_enabled">System keyboard active</string>
+    <string name="ime_status_ready">Enabled · tap to select</string>
+    <string name="ime_status_disabled">Enable in Android settings</string>
+    <string name="action_enable_ime">Enable</string>
+    <string name="action_select_ime">Switch</string>
+    <string name="placeholder_type_here">Tap the glass keys below to test blur, haptics &amp; scripts…</string>
+    <string name="cd_clear_text">Clear text</string>
+    <string name="cd_copy_text">Copy text</string>
+    <string name="cd_switch_language">Switch language</string>
+    <string name="cd_backspace">Delete</string>
+    <string name="cd_shift">Shift</string>
+    <string name="cd_enter">Enter</string>
+    <string name="cd_emoji">Emoji</string>
+    <string name="cd_symbols">Symbols</string>
+    <string name="cd_hide_keyboard">Hide keyboard</string>
+    <string name="cd_backdrop_cycle">Cycle backdrop</string>
+    <string name="cd_app_logo">Goat Keyboard logo</string>
+</resources>
