@@ -2,6 +2,7 @@ package com.example.ime
 
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.text.InputType
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
@@ -12,7 +13,7 @@ import android.view.inputmethod.EditorInfo
 import com.example.MainActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,11 +130,11 @@ class GoatKeyboardService : InputMethodService(),
                 val settings by preferences.settingsFlow.collectAsState(initial = KeyboardSettings())
                 activeCode = settings.activeLanguageCode
                 MyApplicationTheme {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp + bottom)
-                    ) {
+                    // Re-applied when the choice changes or the window is measured again.
+                    LaunchedEffect(settings.transparentBlur, bottomInset.value) {
+                        applyWindowLook(input = this@apply, seeThrough = settings.transparentBlur)
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
                         val rules = fieldRules.value
                         GoatGlassKeyboard(
                             settings = settings.copy(
@@ -147,6 +148,8 @@ class GoatKeyboardService : InputMethodService(),
                             currentToken = currentToken.value,
                             previousWord = previousWord.value,
                             showInternalBackdrop = true,
+                            attached = true,
+                            bottomInset = bottom,
                             onCommitText = { text -> handleCommit(text, settings) },
                             onCommitSuggestion = { suggestion -> handleSuggestion(suggestion, settings) },
                             onBackspace = { handleBackspace(settings) },
@@ -194,6 +197,26 @@ class GoatKeyboardService : InputMethodService(),
         }
         input.viewTreeObserver.addOnGlobalLayoutListener { measureBottomInset(input) }
         return input
+    }
+
+    /**
+     * Clears the system's own bar colour so the keyboard reaches the screen edge, and
+     * blurs what is behind when asked. Blur needs Android 12 and a phone that allows it.
+     */
+    private fun applyWindowLook(input: View, seeThrough: Boolean) {
+        val keyboardWindow = window?.window ?: return
+        keyboardWindow.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) keyboardWindow.isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT >= 31) {
+            // The blur covers the whole window, so only when the window is just the keyboard.
+            val position = IntArray(2)
+            input.getLocationInWindow(position)
+            val fitsKeyboard = position[1] <= 48 * resources.displayMetrics.density
+            keyboardWindow.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            keyboardWindow.setBackgroundBlurRadius(
+                if (seeThrough && fitsKeyboard) (24 * resources.displayMetrics.density).toInt() else 0,
+            )
+        }
     }
 
     /**

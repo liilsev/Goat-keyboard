@@ -94,6 +94,13 @@ fun HomeScreen(
         TypingCard(settings, onUpdateSettings)
         SnippetCard(settings, onUpdateSettings)
         ClipboardCard()
+        HomeCard("Look") {
+            SwitchRow(
+                "Transparent blur background",
+                "See the app behind the keyboard. Blur needs Android 12 or newer and can be off in battery saver.",
+                settings.transparentBlur,
+            ) { on -> onUpdateSettings { it.copy(transparentBlur = on) } }
+        }
         OutlinedButton(onClick = onOpenThemes, modifier = Modifier.fillMaxWidth()) { Text("Themes, size and sound") }
         Text(
             "Word lists for suggestions come from FrequencyWords by Hermit Dave (CC BY-SA 4.0), built from OpenSubtitles.",

@@ -165,7 +165,11 @@ fun GoatGlassKeyboard(
     voiceStatus: String = "",
     clipHistory: ClipHistory? = null,
     account: AccountState? = null,
-    onManageAccount: () -> Unit = {}
+    onManageAccount: () -> Unit = {},
+    /** Docked to the bottom of the screen, as the real keyboard is. */
+    attached: Boolean = false,
+    /** Room kept, inside the keyboard's own background, for the system's back button. */
+    bottomInset: Dp = 0.dp
 ) {
     val context = LocalContext.current
     val registry = remember { KeyRegistry() }
@@ -327,7 +331,9 @@ fun GoatGlassKeyboard(
         }
     }
 
-    val deckShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+    val bottomCorner = if (attached) 0.dp else 24.dp
+    val deckShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = bottomCorner, bottomEnd = bottomCorner)
+    val seeThrough = settings.transparentBlur
     val spacing = settings.keySpacingDp.dp
     val keyHeight = settings.keyHeightDp.dp
     val keyCorner = settings.keyCornerRadiusDp.dp
@@ -376,9 +382,7 @@ fun GoatGlassKeyboard(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val isOneHanded = settings.oneHandedMode != OneHandedMode.FULL
         Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(bottom = settings.bottomLiftDp.dp),
+            modifier = modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = if (settings.oneHandedMode == OneHandedMode.RIGHT) Arrangement.End else Arrangement.Start
         ) {
@@ -410,7 +414,7 @@ fun GoatGlassKeyboard(
                     shape = deckShape
                 )
         ) {
-            if (showInternalBackdrop && !isLightMode && !isSimpleDark) {
+            if (showInternalBackdrop && !isLightMode && !isSimpleDark && !seeThrough) {
                 // True GPU-accelerated frosted blur behind the clear glass deck.
                 GlassBackdropImage(
                     backdrop = settings.backdrop,
@@ -441,9 +445,11 @@ fun GoatGlassKeyboard(
                             when {
                                 isLightMode -> Brush.verticalGradient(
                                     listOf(Color(0xFFF1F5F9), Color(0xFFE5ECF4))
+                                        .map { if (seeThrough) it.copy(alpha = 0.62f) else it }
                                 )
                                 isSimpleDark -> Brush.verticalGradient(
                                     listOf(Color(0xFF10131C), Color(0xFF07090F))
+                                        .map { if (seeThrough) it.copy(alpha = 0.55f) else it }
                                 )
                                 else -> Brush.verticalGradient(
                                     colors = listOf(
@@ -483,7 +489,9 @@ fun GoatGlassKeyboard(
                         cornerRadiusDp = settings.keyCornerRadiusDp,
                         tint = settings.tint
                     )
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    // The user's extra lift and the system bar both stay on the keyboard's background.
+                    .padding(bottom = bottomInset + settings.bottomLiftDp.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing)
             ) {
                 val ink = keyboardKeyTextColor(settings.glassStyle)
