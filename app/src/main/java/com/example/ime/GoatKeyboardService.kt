@@ -2,6 +2,11 @@ package com.example.ime
 
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import android.view.WindowInsetsController
+import android.graphics.Rect
 import kotlinx.coroutines.withContext
 import com.example.keyboard.AppColor
 import androidx.compose.ui.graphics.Color
@@ -88,6 +93,11 @@ class GoatKeyboardService : InputMethodService(),
     private val bottomInset = mutableStateOf(0)
     private val numericField = mutableStateOf(false)
     private val appColor = mutableStateOf<Int?>(null)
+    private val screenColor = mutableStateOf<Int?>(null)
+    private var chameleonOn = false
+    private var keyboardView: View? = null
+    private var colorWatch: Job? = null
+    private var colorApp = ""
     private val passwordField = mutableStateOf(false)
     /** The word just swiped: a following letter gets a space, backspace removes it whole. */
     private var swipedWord: String? = null
@@ -133,10 +143,12 @@ class GoatKeyboardService : InputMethodService(),
                 val bottom = with(LocalDensity.current) { bottomInset.value.toDp() }
                 val settings by preferences.settingsFlow.collectAsState(initial = KeyboardSettings())
                 activeCode = settings.activeLanguageCode
+                chameleonOn = settings.chameleon
                 MyApplicationTheme {
                     // Re-applied when the choice changes or the window is measured again.
-                    LaunchedEffect(settings.transparentBlur, bottomInset.value) {
-                        applyWindowLook(input = this@apply, seeThrough = settings.transparentBlur)
+                    val lightScreen = settings.chameleon && screenColor.value?.let { Color(it).luminance() > 0.4f } == true
+                    LaunchedEffect(settings.transparentBlur, bottomInset.value, lightScreen) {
+                        applyWindowLook(input = this@apply, seeThrough = settings.transparentBlur, lightScreen = lightScreen)
                     }
                     Box(modifier = Modifier.fillMaxWidth()) {
                         val rules = fieldRules.value
@@ -154,6 +166,7 @@ class GoatKeyboardService : InputMethodService(),
                             showInternalBackdrop = true,
                             attached = true,
                             appColor = appColor.value?.let { Color(it) },
+                            screenColor = screenColor.value?.let { Color(it) },
                             bottomInset = bottom,
                             onCommitText = { text -> handleCommit(text, settings) },
                             onCommitSuggestion = { suggestion -> handleSuggestion(suggestion, settings) },
@@ -200,16 +213,46 @@ class GoatKeyboardService : InputMethodService(),
                 }
             }
         }
+        keyboardView = input
         input.viewTreeObserver.addOnGlobalLayoutListener { measureBottomInset(input) }
         return input
+    }
+
+    /** Follows the screen while the keyboard is up: pages and dark mode change under it. */
+    private fun watchScreenColor() {
+        colorWatch?.cancel()
+        colorWatch = serviceScope.launch {
+            delay(350) // Let the keyboard finish sliding in.
+            while (true) {
+                val view = keyboardView
+                if (chameleonOn && !passwordField.value && view != null && view.height > 0) {
+                    val position = IntArray(2)
+                    view.getLocationOnScreen(position)
+                    val dp = resources.displayMetrics.density
+                    val strip = Rect(
+                        (position[0] + view.width * 0.08f).toInt(),
+                        (position[1] - 20 * dp).toInt(),
+                        (position[0] + view.width * 0.92f).toInt(),
+                        (position[1] - 4 * dp).toInt(),
+                    )
+                    ScreenColorService.sample(strip) { screenColor.value = it }
+                }
+                delay(1500)
+            }
+        }
     }
 
     /**
      * Clears the system's own bar colour so the keyboard reaches the screen edge, and
      * blurs what is behind when asked. Blur needs Android 12 and a phone that allows it.
      */
-    private fun applyWindowLook(input: View, seeThrough: Boolean) {
+    private fun applyWindowLook(input: View, seeThrough: Boolean, lightScreen: Boolean) {
         val keyboardWindow = window?.window ?: return
+        // A light keyboard needs a dark back button.
+        if (Build.VERSION.SDK_INT >= 30) {
+            val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            keyboardWindow.insetsController?.setSystemBarsAppearance(if (lightScreen) light else 0, light)
+        }
         keyboardWindow.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) keyboardWindow.isNavigationBarContrastEnforced = false
         if (Build.VERSION.SDK_INT >= 31) {
@@ -268,6 +311,11 @@ class GoatKeyboardService : InputMethodService(),
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
             (kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         if (!restarting) fieldSession.value++
+        if (info?.packageName != colorApp) {
+            colorApp = info?.packageName.orEmpty()
+            screenColor.value = null
+        }
+        watchScreenColor()
         info?.packageName?.let { app ->
             serviceScope.launch {
                 appColor.value = withContext(Dispatchers.Default) { AppColor.of(applicationContext, app) }
@@ -312,6 +360,7 @@ class GoatKeyboardService : InputMethodService(),
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         voiceInput.stop()
+        colorWatch?.cancel()
         // Picks up theme, word and snippet changes made from the keyboard itself.
         serviceScope.launch { accountSync.syncIfStale() }
         super.onFinishInputView(finishingInput)

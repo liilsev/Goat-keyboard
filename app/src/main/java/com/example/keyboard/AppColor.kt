@@ -22,6 +22,27 @@ object AppColor {
         dominant(pixels)
     }.getOrNull()?.also { cache[packageName] = it }
 
+    /** The most common colour of a patch of screen: the background rather than the text on it. */
+    fun background(pixels: IntArray): Int {
+        if (pixels.isEmpty()) return NEUTRAL
+        val counts = IntArray(4096)
+        fun bucket(p: Int) = ((p shr 12) and 0xF00) or ((p shr 8) and 0xF0) or ((p shr 4) and 0x0F)
+        for (p in pixels) counts[bucket(p)]++
+        var best = 0
+        for (i in counts.indices) if (counts[i] > counts[best]) best = i
+        var red = 0L
+        var green = 0L
+        var blue = 0L
+        for (p in pixels) {
+            if (bucket(p) != best) continue
+            red += (p shr 16) and 0xFF
+            green += (p shr 8) and 0xFF
+            blue += p and 0xFF
+        }
+        val n = counts[best]
+        return (0xFF shl 24) or ((red / n).toInt() shl 16) or ((green / n).toInt() shl 8) or (blue / n).toInt()
+    }
+
     /** The strongest colour family among the solid pixels, averaged; [NEUTRAL] if there is hardly any colour. */
     fun dominant(pixels: IntArray): Int {
         val weight = FloatArray(12)

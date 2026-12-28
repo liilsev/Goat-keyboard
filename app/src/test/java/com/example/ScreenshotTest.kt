@@ -53,7 +53,7 @@ class ScreenshotTest {
         Base64.encodeToString(bytes, Base64.NO_WRAP).chunked(4000).forEach { println("SHOT $name $it") }
     }
 
-    private fun keyboard(name: String, settings: KeyboardSettings, account: AccountState? = null, appColor: Color? = null) {
+    private fun keyboard(name: String, settings: KeyboardSettings, account: AccountState? = null, appColor: Color? = null, screenColor: Color? = null) {
         val haptics = HapticEngine(RuntimeEnvironment.getApplication())
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -63,6 +63,7 @@ class ScreenshotTest {
                         settings = settings,
                         account = account,
                         appColor = appColor,
+                        screenColor = screenColor,
                         attached = true,
                         bottomInset = 48.dp,
                         hapticEngine = haptics,
@@ -96,6 +97,14 @@ class ScreenshotTest {
 
     @Test
     fun chameleonKeyboard() = keyboard("chameleon", KeyboardSettings(chameleon = true), appColor = Color(0xFF25D366))
+
+    @Test
+    fun matchingALightScreen() = keyboard(
+        "light",
+        KeyboardSettings(chameleon = true),
+        appColor = Color(0xFF25D366),
+        screenColor = Color(0xFFF9F9F7),
+    )
 
     @Test
     fun litKeyboard() = keyboard("rgb", KeyboardSettings(gamingModeEnabled = true, rgbEffect = RgbEffect.WAVE))

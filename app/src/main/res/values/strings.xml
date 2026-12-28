@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">Goat Keyboard</string>
+    <string name="screen_color_label">Goat chameleon colours</string>
+    <string name="screen_color_description">Lets chameleon mode match the app you are typing in. While the keyboard is open it looks at a thin strip of the screen just above the keys, keeps only its colour, and never saves or sends anything.</string>
     <string name="ime_label">Goat Keyboard</string>
     <string name="ime_subtype_en_us">English (US)</string>
     <string name="ime_subtype_multilingual">Multilingual (120+ Languages)</string>

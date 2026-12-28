@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.example.data.GlassBackdrop
 import com.example.data.GlassStyle
 import com.example.data.GlassTint
@@ -37,6 +38,9 @@ import kotlin.math.sin
 
 /** Set while chameleon mode is painting the keys in the current app's colour. */
 val LocalAppColor = staticCompositionLocalOf<Color?> { null }
+
+/** The exact colour read from the screen; the keys are shades of it. */
+val LocalScreenColor = staticCompositionLocalOf<Color?> { null }
 
 fun keyboardKeyTextColor(style: GlassStyle): Color =
     if (style.isLightText) CrystalWhite else Color(0xFF111827)
@@ -257,6 +261,7 @@ fun Modifier.clearGlassKeySurface(
     rgbReactiveOnly: Boolean = false
 ): Modifier = composed {
     val app = LocalAppColor.current
+    val screen = LocalScreenColor.current
     val shape = RoundedCornerShape(cornerRadius)
     val safeOpacity = opacity.coerceIn(0.04f, 0.56f)
     val isFlatSimple = glassStyle == GlassStyle.SIMPLE_DARK || glassStyle == GlassStyle.SIMPLE_LIGHT
@@ -293,6 +298,17 @@ fun Modifier.clearGlassKeySurface(
             } else {
                 Pair(Color(0xFF141926).copy(alpha = 0.52f), Color(0xFF090C14).copy(alpha = 0.66f))
             }
+        }
+        screen != null -> {
+            val accent = app ?: tint.accent
+            val other = if (screen.luminance() > 0.4f) Color.Black else Color.White
+            val fill = when {
+                pressed -> accent.copy(alpha = 0.50f)
+                isAccent -> accent.copy(alpha = 0.90f)
+                isModifier -> lerp(screen, other, 0.14f)
+                else -> lerp(screen, other, 0.08f)
+            }
+            Pair(fill, fill)
         }
         glassStyle == GlassStyle.MIDNIGHT -> {
             val accent = app ?: tint.accent

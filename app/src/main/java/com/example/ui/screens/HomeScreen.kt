@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.text.format.DateUtils
+import com.example.ime.ScreenColorService
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import android.provider.Settings
+import android.os.Build
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -100,6 +105,7 @@ fun HomeScreen(
                 "The keyboard takes the colour of the app you are typing in.",
                 settings.chameleon,
             ) { on -> onUpdateSettings { it.copy(chameleon = on) } }
+            if (settings.chameleon) ScreenMatchRow()
             SwitchRow(
                 "Transparent blur background",
                 "See the app behind the keyboard. Blur needs Android 12 or newer and can be off in battery saver.",
@@ -114,6 +120,31 @@ fun HomeScreen(
         )
         Spacer(Modifier.height(8.dp))
     }
+}
+
+/** Chameleon can follow the icon alone, or the screen itself once Android allows it. */
+@Composable
+private fun ScreenMatchRow() {
+    val context = LocalContext.current
+    if (Build.VERSION.SDK_INT < 30) return
+    var on by remember { mutableStateOf(ScreenColorService.isOn) }
+    LifecycleResumeEffect(Unit) {
+        on = ScreenColorService.isOn
+        onPauseOrDispose { }
+    }
+    if (on) {
+        Hint("Matching the screen. Turn it off any time in Accessibility settings.")
+    } else {
+        Hint(
+            "Right now it follows the app's icon. To match the screen itself, allow \"Goat chameleon colours\" " +
+                "in Accessibility. Android will warn that it can see your screen: it keeps only one colour " +
+                "from the strip above the keys, and saves or sends nothing.",
+        )
+        Hint("If Android says the setting is restricted: open App info for Goat Keyboard, tap ⋮, then Allow restricted settings.")
+    }
+    OutlinedButton(onClick = {
+        runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    }) { Text("Accessibility settings") }
 }
 
 @Composable

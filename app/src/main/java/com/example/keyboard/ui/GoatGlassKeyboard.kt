@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -173,12 +174,23 @@ fun GoatGlassKeyboard(
     /** Room kept, inside the keyboard's own background, for the system's back button. */
     bottomInset: Dp = 0.dp,
     /** The colour of the app being typed in, used when chameleon mode is on. */
-    appColor: Color? = null
+    appColor: Color? = null,
+    /** The colour on screen just above the keyboard, when the user has allowed reading it. */
+    screenColor: Color? = null
 ) {
     val chameleon = appColor.takeIf { settings.chameleon }
     // Chameleon paints over the solid key style, whatever theme is chosen.
     @Suppress("NAME_SHADOWING")
-    val settings = if (chameleon != null) settings.copy(glassStyle = GlassStyle.MIDNIGHT) else settings
+    val screen = screenColor.takeIf { settings.chameleon }
+    val settings = when {
+        // Dark letters on a light screen, light letters on a dark one.
+        screen != null -> settings.copy(
+            glassStyle = if (screen.luminance() > 0.4f) GlassStyle.SIMPLE_LIGHT else GlassStyle.MIDNIGHT,
+            transparentBlur = false,
+        )
+        chameleon != null -> settings.copy(glassStyle = GlassStyle.MIDNIGHT)
+        else -> settings
+    }
     val context = LocalContext.current
     val registry = remember { KeyRegistry() }
     val touch = remember { TypingTouch() }
@@ -342,7 +354,9 @@ fun GoatGlassKeyboard(
     val bottomCorner = if (attached) 0.dp else 24.dp
     val deckShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = bottomCorner, bottomEnd = bottomCorner)
     val seeThrough = settings.transparentBlur
-    val accent = chameleon?.let { lerp(it, Color.White, 0.45f) } ?: settings.tint.accent
+    val accent = chameleon?.let {
+        if (screen != null && screen.luminance() > 0.4f) lerp(it, Color.Black, 0.25f) else lerp(it, Color.White, 0.45f)
+    } ?: settings.tint.accent
     val spacing = settings.keySpacingDp.dp
     val keyHeight = settings.keyHeightDp.dp
     val keyCorner = settings.keyCornerRadiusDp.dp
@@ -391,6 +405,7 @@ fun GoatGlassKeyboard(
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Ltr,
         LocalAppColor provides chameleon,
+        LocalScreenColor provides screen,
     ) {
         val isOneHanded = settings.oneHandedMode != OneHandedMode.FULL
         Row(
@@ -457,11 +472,12 @@ fun GoatGlassKeyboard(
                         .background(
                             when {
                                 isLightMode -> Brush.verticalGradient(
-                                    listOf(Color(0xFFF1F5F9), Color(0xFFE5ECF4))
+                                    (screen?.let { listOf(it, it) } ?: listOf(Color(0xFFF1F5F9), Color(0xFFE5ECF4)))
                                         .map { if (seeThrough) it.copy(alpha = 0.62f) else it }
                                 )
                                 isSimpleDark -> Brush.verticalGradient(
-                                    (chameleon?.let { listOf(lerp(it, Color.Black, 0.70f), lerp(it, Color.Black, 0.84f)) }
+                                    (screen?.let { listOf(it, it) }
+                                        ?: chameleon?.let { listOf(lerp(it, Color.Black, 0.70f), lerp(it, Color.Black, 0.84f)) }
                                         ?: listOf(Color(0xFF10131C), Color(0xFF07090F)))
                                         .map { if (seeThrough) it.copy(alpha = 0.55f) else it }
                                 )
@@ -478,7 +494,7 @@ fun GoatGlassKeyboard(
 
             if (bottomInset > 0.dp) {
                 // The colours fade out into a calm strip behind the system's buttons.
-                val floor = chameleon?.let { lerp(it, Color.Black, 0.84f) }
+                val floor = screen ?: chameleon?.let { lerp(it, Color.Black, 0.84f) }
                     ?: if (isLightMode) Color(0xFFE5ECF4) else Color(0xFF07090F)
                 Box(modifier = Modifier.matchParentSize()) {
                     Box(
