@@ -274,6 +274,9 @@ private fun TypingCard(settings: KeyboardSettings, update: ((KeyboardSettings) -
         SwitchRow("Auto-correct", "Fix mistakes on space. Backspace undoes.", settings.autoCorrectEnabled) { on ->
             update { it.copy(autoCorrectEnabled = on) }
         }
+        SwitchRow("Double-space period", "Tap space twice to insert a period and a space.", settings.doubleSpacePeriod) { on ->
+            update { it.copy(doubleSpacePeriod = on) }
+        }
         SwitchRow("Suggestions", "Words above the keys", settings.predictionsEnabled) { on ->
             update { it.copy(predictionsEnabled = on) }
         }
