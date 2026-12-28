@@ -30,7 +30,7 @@ import java.io.ByteArrayOutputStream
 /** Draws the keyboard and the home screen and prints them into the build log for review. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w400dp-h860dp-mdpi")
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-mdpi")
 class ScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
