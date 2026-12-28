@@ -143,10 +143,11 @@ class GoatKeyboardService : InputMethodService(),
                 val bottom = with(LocalDensity.current) { bottomInset.value.toDp() }
                 val settings by preferences.settingsFlow.collectAsState(initial = KeyboardSettings())
                 activeCode = settings.activeLanguageCode
-                chameleonOn = settings.chameleon
+                chameleonOn = settings.chameleon && settings.chameleonScreen
+                if (!chameleonOn) screenColor.value = null
                 MyApplicationTheme {
                     // Re-applied when the choice changes or the window is measured again.
-                    val lightScreen = settings.chameleon && screenColor.value?.let { Color(it).luminance() > 0.4f } == true
+                    val lightScreen = settings.chameleon && settings.chameleonScreen && screenColor.value?.let { Color(it).luminance() > 0.4f } == true
                     LaunchedEffect(settings.transparentBlur, bottomInset.value, lightScreen) {
                         applyWindowLook(input = this@apply, seeThrough = settings.transparentBlur, lightScreen = lightScreen)
                     }

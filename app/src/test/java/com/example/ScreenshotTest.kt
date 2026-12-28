@@ -101,7 +101,7 @@ class ScreenshotTest {
     @Test
     fun matchingALightScreen() = keyboard(
         "light",
-        KeyboardSettings(chameleon = true),
+        KeyboardSettings(chameleon = true, chameleonScreen = true),
         appColor = Color(0xFF25D366),
         screenColor = Color(0xFFF9F9F7),
     )

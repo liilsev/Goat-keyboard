@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -102,17 +103,12 @@ fun HomeScreen(
         SnippetCard(settings, onUpdateSettings)
         ClipboardCard()
         HomeCard("Look") {
-            val context = LocalContext.current
             SwitchRow(
                 "Chameleon",
                 "The keyboard takes the colour of the app you are typing in.",
                 settings.chameleon,
-            ) { on ->
-                onUpdateSettings { it.copy(chameleon = on) }
-                // Turning it on goes straight to the permission it needs to match the screen.
-                if (on && Build.VERSION.SDK_INT >= 30 && !ScreenColorService.isOn) openAccessibility(context)
-            }
-            if (settings.chameleon) ScreenMatchRow()
+            ) { on -> onUpdateSettings { it.copy(chameleon = on) } }
+            if (settings.chameleon) ScreenMatchRow(settings, onUpdateSettings)
             SwitchRow(
                 "Transparent blur background",
                 "See the app behind the keyboard. Blur needs Android 12 or newer and can be off in battery saver.",
@@ -136,27 +132,54 @@ private fun openAccessibility(context: Context) {
     }
 }
 
-/** Chameleon can follow the icon alone, or the screen itself once Android allows it. */
+/** The second chameleon mode: colours from inside the app, which needs an Accessibility permission. */
 @Composable
-private fun ScreenMatchRow() {
+private fun ScreenMatchRow(settings: KeyboardSettings, onUpdateSettings: ((KeyboardSettings) -> KeyboardSettings) -> Unit) {
     val context = LocalContext.current
     if (Build.VERSION.SDK_INT < 30) return
-    var on by remember { mutableStateOf(ScreenColorService.isOn) }
+    var allowed by remember { mutableStateOf(ScreenColorService.isOn) }
+    var asking by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
-        on = ScreenColorService.isOn
+        allowed = ScreenColorService.isOn
         onPauseOrDispose { }
     }
-    if (on) {
-        Hint("Matching the screen. Turn it off any time in Accessibility settings.")
-    } else {
-        Hint(
-            "Right now it follows the app's icon. To match the screen itself, allow \"Goat chameleon colours\" " +
-                "in Accessibility. Android will warn that it can see your screen: it keeps only one colour " +
-                "from the strip above the keys, and saves or sends nothing.",
-        )
-        Hint("If Android says the setting is restricted: open App info for Goat Keyboard, tap ⋮, then Allow restricted settings.")
+    SwitchRow(
+        "Read colours inside the app",
+        "Off: follows the app's icon. On: matches what's on the screen.",
+        settings.chameleonScreen,
+    ) { on ->
+        onUpdateSettings { it.copy(chameleonScreen = on) }
+        asking = on && !ScreenColorService.isOn
     }
-    OutlinedButton(onClick = { openAccessibility(context) }) { Text("Accessibility settings") }
+    if (settings.chameleonScreen && !allowed) {
+        Hint("Waiting for the Accessibility permission, so it still follows the icon.")
+        Hint("If Android says the setting is restricted: open App info for Goat Keyboard, tap ⋮, then Allow restricted settings.")
+        OutlinedButton(onClick = { openAccessibility(context) }) { Text("Accessibility settings") }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Open Accessibility?") },
+            text = {
+                Text(
+                    "Turn on \"Goat chameleon colours\" there. Android will warn that it can see your screen: " +
+                        "it keeps only one colour from the strip above the keys, and saves or sends nothing.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    openAccessibility(context)
+                }) { Text("Open") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    asking = false
+                    onUpdateSettings { it.copy(chameleonScreen = false) }
+                }) { Text("Not now") }
+            },
+        )
+    }
 }
 
 @Composable

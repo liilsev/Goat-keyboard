@@ -181,7 +181,7 @@ fun GoatGlassKeyboard(
     val chameleon = appColor.takeIf { settings.chameleon }
     // Chameleon paints over the solid key style, whatever theme is chosen.
     @Suppress("NAME_SHADOWING")
-    val screen = screenColor.takeIf { settings.chameleon }
+    val screen = screenColor.takeIf { settings.chameleon && settings.chameleonScreen }
     val settings = when {
         // Dark letters on a light screen, light letters on a dark one.
         screen != null -> settings.copy(
