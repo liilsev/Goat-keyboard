@@ -6,6 +6,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.provider.Settings
 import android.os.Build
 import android.content.Intent
+import android.widget.Toast
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -100,11 +102,16 @@ fun HomeScreen(
         SnippetCard(settings, onUpdateSettings)
         ClipboardCard()
         HomeCard("Look") {
+            val context = LocalContext.current
             SwitchRow(
                 "Chameleon",
                 "The keyboard takes the colour of the app you are typing in.",
                 settings.chameleon,
-            ) { on -> onUpdateSettings { it.copy(chameleon = on) } }
+            ) { on ->
+                onUpdateSettings { it.copy(chameleon = on) }
+                // Turning it on goes straight to the permission it needs to match the screen.
+                if (on && Build.VERSION.SDK_INT >= 30 && !ScreenColorService.isOn) openAccessibility(context)
+            }
             if (settings.chameleon) ScreenMatchRow()
             SwitchRow(
                 "Transparent blur background",
@@ -119,6 +126,13 @@ fun HomeScreen(
             color = FrostTertiary,
         )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+private fun openAccessibility(context: Context) {
+    runCatching {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        Toast.makeText(context, "Turn on \"Goat chameleon colours\"", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -142,9 +156,7 @@ private fun ScreenMatchRow() {
         )
         Hint("If Android says the setting is restricted: open App info for Goat Keyboard, tap ⋮, then Allow restricted settings.")
     }
-    OutlinedButton(onClick = {
-        runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-    }) { Text("Accessibility settings") }
+    OutlinedButton(onClick = { openAccessibility(context) }) { Text("Accessibility settings") }
 }
 
 @Composable
