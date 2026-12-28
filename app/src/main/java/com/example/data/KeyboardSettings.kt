@@ -265,7 +265,7 @@ data class KeyboardSettings(
     val autoCapitalize: Boolean = true,
     val autoCorrectEnabled: Boolean = true,
     val predictionsEnabled: Boolean = true,
-    val doubleSpacePeriod: Boolean = true,
+    val doubleSpacePeriod: Boolean = false,
     val spaceSwipeLangSwitch: Boolean = true,
     val latinLayoutVariant: LatinLayoutVariant = LatinLayoutVariant.STANDARD,
     val personalDictionary: List<String> = listOf("GoatKey", "GOAT"),
