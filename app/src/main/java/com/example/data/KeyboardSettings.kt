@@ -275,7 +275,9 @@ data class KeyboardSettings(
     val swipeTyping: Boolean = true,
     val arabizi: Boolean = false,
     /** The app behind shows through the keyboard, blurred where the phone can. */
-    val transparentBlur: Boolean = false
+    val transparentBlur: Boolean = false,
+    /** The keyboard takes the colour of the app being typed in. */
+    val chameleon: Boolean = false
 ) {
     companion object {
         val DEFAULT_ENABLED_LANGUAGES = listOf(
@@ -329,6 +331,7 @@ class KeyboardPreferencesRepository(context: Context) {
         val SWIPE_TYPING = booleanPreferencesKey("swipe_typing")
         val ARABIZI = booleanPreferencesKey("arabizi")
         val TRANSPARENT_BLUR = booleanPreferencesKey("transparent_blur")
+        val CHAMELEON = booleanPreferencesKey("chameleon")
     }
 
     private fun readSettings(prefs: Preferences): KeyboardSettings {
@@ -387,7 +390,8 @@ class KeyboardPreferencesRepository(context: Context) {
             activeLanguageCode = activeCode,
             swipeTyping = prefs[Keys.SWIPE_TYPING] ?: true,
             arabizi = prefs[Keys.ARABIZI] ?: false,
-            transparentBlur = prefs[Keys.TRANSPARENT_BLUR] ?: false
+            transparentBlur = prefs[Keys.TRANSPARENT_BLUR] ?: false,
+            chameleon = prefs[Keys.CHAMELEON] ?: false
         )
     }
 
@@ -464,6 +468,7 @@ class KeyboardPreferencesRepository(context: Context) {
             prefs[Keys.SWIPE_TYPING] = next.swipeTyping
             prefs[Keys.ARABIZI] = next.arabizi
             prefs[Keys.TRANSPARENT_BLUR] = next.transparentBlur
+            prefs[Keys.CHAMELEON] = next.chameleon
         }
     }
 }

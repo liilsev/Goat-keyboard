@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -170,8 +171,14 @@ fun GoatGlassKeyboard(
     /** Docked to the bottom of the screen, as the real keyboard is. */
     attached: Boolean = false,
     /** Room kept, inside the keyboard's own background, for the system's back button. */
-    bottomInset: Dp = 0.dp
+    bottomInset: Dp = 0.dp,
+    /** The colour of the app being typed in, used when chameleon mode is on. */
+    appColor: Color? = null
 ) {
+    val chameleon = appColor.takeIf { settings.chameleon }
+    // Chameleon paints over the solid key style, whatever theme is chosen.
+    @Suppress("NAME_SHADOWING")
+    val settings = if (chameleon != null) settings.copy(glassStyle = GlassStyle.MIDNIGHT) else settings
     val context = LocalContext.current
     val registry = remember { KeyRegistry() }
     val touch = remember { TypingTouch() }
@@ -335,6 +342,7 @@ fun GoatGlassKeyboard(
     val bottomCorner = if (attached) 0.dp else 24.dp
     val deckShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = bottomCorner, bottomEnd = bottomCorner)
     val seeThrough = settings.transparentBlur
+    val accent = chameleon?.let { lerp(it, Color.White, 0.45f) } ?: settings.tint.accent
     val spacing = settings.keySpacingDp.dp
     val keyHeight = settings.keyHeightDp.dp
     val keyCorner = settings.keyCornerRadiusDp.dp
@@ -380,7 +388,10 @@ fun GoatGlassKeyboard(
     }
 
     // Always render the keyboard grid LTR for consistent physical layout, while text inputs honor RTL.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+        LocalAppColor provides chameleon,
+    ) {
         val isOneHanded = settings.oneHandedMode != OneHandedMode.FULL
         Row(
             modifier = modifier.fillMaxWidth(),
@@ -450,7 +461,8 @@ fun GoatGlassKeyboard(
                                         .map { if (seeThrough) it.copy(alpha = 0.62f) else it }
                                 )
                                 isSimpleDark -> Brush.verticalGradient(
-                                    listOf(Color(0xFF10131C), Color(0xFF07090F))
+                                    (chameleon?.let { listOf(lerp(it, Color.Black, 0.70f), lerp(it, Color.Black, 0.84f)) }
+                                        ?: listOf(Color(0xFF10131C), Color(0xFF07090F)))
                                         .map { if (seeThrough) it.copy(alpha = 0.55f) else it }
                                 )
                                 else -> Brush.verticalGradient(
@@ -466,7 +478,8 @@ fun GoatGlassKeyboard(
 
             if (bottomInset > 0.dp) {
                 // The colours fade out into a calm strip behind the system's buttons.
-                val floor = if (isLightMode) Color(0xFFE5ECF4) else Color(0xFF07090F)
+                val floor = chameleon?.let { lerp(it, Color.Black, 0.84f) }
+                    ?: if (isLightMode) Color(0xFFE5ECF4) else Color(0xFF07090F)
                 Box(modifier = Modifier.matchParentSize()) {
                     Box(
                         modifier = Modifier
@@ -489,7 +502,7 @@ fun GoatGlassKeyboard(
                 touch = touch,
                 enabled = swipeOn,
                 letterIds = { letters.map { "c_$it" } },
-                accent = settings.tint.accent,
+                accent = accent,
                 onPath = onPath
             ) {
             Column(
@@ -524,13 +537,13 @@ fun GoatGlassKeyboard(
                 }
                 val query = emojiQuery
                 if (query != null) {
-                    EmojiSearchBar(query, ink, settings.tint.accent, onEmoji = pickEmoji, onClose = { emojiQuery = null })
+                    EmojiSearchBar(query, ink, accent, onEmoji = pickEmoji, onClose = { emojiQuery = null })
                 } else {
                     GoatToolbar(
                         suggestions = if (currentToken.isEmpty() && swipeChoices.isEmpty() && previousWord.isEmpty()) emptyList() else suggestions,
                         status = voiceStatus,
                         ink = ink,
-                        accent = settings.tint.accent,
+                        accent = accent,
                         account = account,
                         onAccount = { open(KeyboardPanel.ACCOUNT) },
                         onMenu = { open(KeyboardPanel.SHORTCUTS) },
@@ -578,7 +591,7 @@ fun GoatGlassKeyboard(
                             account = account,
                             height = (settings.keyHeightDp * 4.2f).dp,
                             ink = ink,
-                            accent = settings.tint.accent,
+                            accent = accent,
                             onManage = {
                                 activePanel = KeyboardPanel.NONE
                                 onManageAccount()
@@ -669,7 +682,7 @@ fun GoatGlassKeyboard(
                             history = clipHistory,
                             height = settings.keyHeightDp * 4.35f,
                             ink = keyboardKeyTextColor(settings.glassStyle),
-                            accent = settings.tint.accent,
+                            accent = accent,
                             onPaste = { text ->
                                 onCommitText(text)
                                 activePanel = KeyboardPanel.NONE
@@ -716,7 +729,7 @@ fun GoatGlassKeyboard(
                             category = activeEmojiCatIdx,
                             height = settings.keyHeightDp * 4.35f,
                             ink = keyboardKeyTextColor(settings.glassStyle),
-                            accent = settings.tint.accent,
+                            accent = accent,
                             onCategory = { activeEmojiCatIdx = it },
                             onEmoji = pickEmoji,
                             onSearch = {

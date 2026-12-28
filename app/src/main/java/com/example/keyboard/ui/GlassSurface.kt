@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -33,6 +34,9 @@ import com.example.ui.theme.CrystalWhite
 import com.example.ui.theme.ObsidianVoid
 import kotlin.math.PI
 import kotlin.math.sin
+
+/** Set while chameleon mode is painting the keys in the current app's colour. */
+val LocalAppColor = staticCompositionLocalOf<Color?> { null }
 
 fun keyboardKeyTextColor(style: GlassStyle): Color =
     if (style.isLightText) CrystalWhite else Color(0xFF111827)
@@ -252,6 +256,7 @@ fun Modifier.clearGlassKeySurface(
     rgbGlow: Float = 0.90f,
     rgbReactiveOnly: Boolean = false
 ): Modifier = composed {
+    val app = LocalAppColor.current
     val shape = RoundedCornerShape(cornerRadius)
     val safeOpacity = opacity.coerceIn(0.04f, 0.56f)
     val isFlatSimple = glassStyle == GlassStyle.SIMPLE_DARK || glassStyle == GlassStyle.SIMPLE_LIGHT
@@ -290,9 +295,12 @@ fun Modifier.clearGlassKeySurface(
             }
         }
         glassStyle == GlassStyle.MIDNIGHT -> {
+            val accent = app ?: tint.accent
             val (top, bottom) = when {
-                pressed -> tint.accent.copy(alpha = 0.55f) to tint.accent.copy(alpha = 0.38f)
-                isAccent -> tint.accent.copy(alpha = 0.92f) to tint.accent.copy(alpha = 0.70f)
+                pressed -> accent.copy(alpha = 0.55f) to accent.copy(alpha = 0.38f)
+                isAccent -> accent.copy(alpha = 0.92f) to accent.copy(alpha = 0.70f)
+                app != null && isModifier -> lerp(app, Color.Black, 0.68f) to lerp(app, Color.Black, 0.72f)
+                app != null -> lerp(app, Color.Black, 0.48f) to lerp(app, Color.Black, 0.56f)
                 isModifier -> Color(0xFF191D28) to Color(0xFF141822)
                 else -> Color(0xFF2B3142) to Color(0xFF222737)
             }

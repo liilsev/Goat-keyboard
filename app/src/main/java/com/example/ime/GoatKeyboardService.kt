@@ -2,6 +2,9 @@ package com.example.ime
 
 import android.content.ClipboardManager
 import android.content.Intent
+import kotlinx.coroutines.withContext
+import com.example.keyboard.AppColor
+import androidx.compose.ui.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.text.InputType
 import android.inputmethodservice.InputMethodService
@@ -84,6 +87,7 @@ class GoatKeyboardService : InputMethodService(),
     /** Pixels of the keyboard that would sit under the navigation bar. */
     private val bottomInset = mutableStateOf(0)
     private val numericField = mutableStateOf(false)
+    private val appColor = mutableStateOf<Int?>(null)
     private val passwordField = mutableStateOf(false)
     /** The word just swiped: a following letter gets a space, backspace removes it whole. */
     private var swipedWord: String? = null
@@ -149,6 +153,7 @@ class GoatKeyboardService : InputMethodService(),
                             previousWord = previousWord.value,
                             showInternalBackdrop = true,
                             attached = true,
+                            appColor = appColor.value?.let { Color(it) },
                             bottomInset = bottom,
                             onCommitText = { text -> handleCommit(text, settings) },
                             onCommitSuggestion = { suggestion -> handleSuggestion(suggestion, settings) },
@@ -263,6 +268,11 @@ class GoatKeyboardService : InputMethodService(),
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
             (kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         if (!restarting) fieldSession.value++
+        info?.packageName?.let { app ->
+            serviceScope.launch {
+                appColor.value = withContext(Dispatchers.Default) { AppColor.of(applicationContext, app) }
+            }
+        }
         clipHistory.capture()
         serviceScope.launch { accountSync.syncIfStale() }
         refreshFromEditor()

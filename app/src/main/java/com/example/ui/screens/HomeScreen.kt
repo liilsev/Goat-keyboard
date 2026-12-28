@@ -96,6 +96,11 @@ fun HomeScreen(
         ClipboardCard()
         HomeCard("Look") {
             SwitchRow(
+                "Chameleon",
+                "The keyboard takes the colour of the app you are typing in.",
+                settings.chameleon,
+            ) { on -> onUpdateSettings { it.copy(chameleon = on) } }
+            SwitchRow(
                 "Transparent blur background",
                 "See the app behind the keyboard. Blur needs Android 12 or newer and can be off in battery saver.",
                 settings.transparentBlur,
