@@ -375,7 +375,7 @@ class KeyboardPreferencesRepository(context: Context) {
             autoCapitalize = prefs[Keys.AUTO_CAPITALIZE] ?: true,
             autoCorrectEnabled = prefs[Keys.AUTO_CORRECT] ?: true,
             predictionsEnabled = prefs[Keys.PREDICTIONS] ?: true,
-            doubleSpacePeriod = prefs[Keys.DOUBLE_SPACE_PERIOD] ?: true,
+            doubleSpacePeriod = prefs[Keys.DOUBLE_SPACE_PERIOD] ?: false,
             spaceSwipeLangSwitch = prefs[Keys.SPACE_SWIPE_LANG] ?: true,
             latinLayoutVariant = LatinLayoutVariant.fromId(prefs[Keys.LATIN_VARIANT]),
             personalDictionary = personalList,
