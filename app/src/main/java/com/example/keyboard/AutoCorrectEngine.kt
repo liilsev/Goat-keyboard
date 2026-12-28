@@ -127,23 +127,17 @@ object AutoCorrectEngine {
                 .toList()
         } else emptyList()
 
-        val bestAuto = fuzzyMatches.firstOrNull()?.let { applyCase(it, isCapitalized, isAllCaps) }
-        val shouldAuto = autoCorrectEnabled && bestAuto != null && !isPersonalExact && prefixMatches.isEmpty()
-
+        // A close match is only offered, never applied: the word lists are far too small to
+        // tell a typo from a word they do not know. Only listed typos are replaced by themselves.
         val list = buildList {
-            if (shouldAuto && bestAuto != null) {
-                add(SuggestionCandidate(bestAuto, isAutoCorrect = true))
-                add(SuggestionCandidate(raw, isAutoCorrect = false))
-            } else {
-                add(SuggestionCandidate(raw))
-            }
+            add(SuggestionCandidate(raw))
             prefixMatches.forEach { add(SuggestionCandidate(applyCase(it, isCapitalized, isAllCaps))) }
             fuzzyMatches.forEach { add(SuggestionCandidate(applyCase(it, isCapitalized, isAllCaps))) }
         }.distinctBy { it.text }.take(5)
 
         return AutoCorrectResult(
             candidates = list,
-            autoCorrectReplacement = if (shouldAuto) bestAuto else null
+            autoCorrectReplacement = null
         )
     }
 

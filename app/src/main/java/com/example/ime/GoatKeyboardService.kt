@@ -32,6 +32,8 @@ import com.example.data.KeyboardPreferencesRepository
 import com.example.data.KeyboardSettings
 import com.example.haptics.HapticEngine
 import com.example.keyboard.AutoCorrectEngine
+import com.example.keyboard.FieldRules
+import com.example.keyboard.TypingRules
 import com.example.keyboard.InputComposer
 import com.example.keyboard.LanguageRegistry
 import com.example.keyboard.ui.GoatGlassKeyboard
@@ -61,8 +63,13 @@ class GoatKeyboardService : InputMethodService(),
     private lateinit var hapticEngine: HapticEngine
     private val currentToken = mutableStateOf("")
     private val previousWord = mutableStateOf("")
-    private var lastAutoCorrection: Pair<String, String>? = null
+    /** What was typed, what replaced it, and the space or mark that followed. */
+    private var lastAutoCorrection: Triple<String, String, String>? = null
+    private val fieldRules = mutableStateOf(FieldRules())
+    private val sentenceStart = mutableStateOf(false)
+    private val textVersion = mutableStateOf(0)
     private var lastSpaceMs: Long = 0L
+    private var activeCode = "en_us"
 
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val viewModelStore: ViewModelStore get() = store
@@ -92,6 +99,7 @@ class GoatKeyboardService : InputMethodService(),
             setViewTreeSavedStateRegistryOwner(this@GoatKeyboardService)
             setContent {
                 val settings by preferences.settingsFlow.collectAsState(initial = KeyboardSettings())
+                activeCode = settings.activeLanguageCode
                 MyApplicationTheme {
                     Box(
                         modifier = Modifier
@@ -99,8 +107,15 @@ class GoatKeyboardService : InputMethodService(),
                             .navigationBarsPadding()
                             .padding(horizontal = 4.dp, vertical = 4.dp)
                     ) {
+                        val rules = fieldRules.value
                         GoatGlassKeyboard(
-                            settings = settings,
+                            settings = settings.copy(
+                                autoCorrectEnabled = settings.autoCorrectEnabled && rules.words,
+                                predictionsEnabled = settings.predictionsEnabled && rules.words,
+                                autoCapitalize = settings.autoCapitalize && rules.prose,
+                            ),
+                            sentenceStart = sentenceStart.value,
+                            textVersion = textVersion.value,
                             hapticEngine = hapticEngine,
                             currentToken = currentToken.value,
                             previousWord = previousWord.value,
@@ -110,6 +125,7 @@ class GoatKeyboardService : InputMethodService(),
                             onBackspace = { handleBackspace(settings) },
                             onEnter = { handleEnter() },
                             onSwitchLanguage = { code ->
+                                activeCode = code
                                 currentToken.value = ""
                                 previousWord.value = ""
                                 lastAutoCorrection = null
@@ -137,11 +153,41 @@ class GoatKeyboardService : InputMethodService(),
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        fieldRules.value = TypingRules.rulesFor(info?.inputType ?: 0)
         currentToken.value = ""
         previousWord.value = ""
         lastAutoCorrection = null
+        refreshFromEditor()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    /** Also called when the user taps somewhere else in the text. */
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        refreshFromEditor()
+    }
+
+    /** Reads the word and sentence position from the text itself instead of guessing them. */
+    private fun refreshFromEditor() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val code = activeCode
+        currentToken.value = when {
+            !fieldRules.value.words -> ""
+            // Chinese and Japanese have no spaces: keep only what was typed here.
+            code in UNSPACED -> currentToken.value.takeIf { before.endsWith(it) }.orEmpty()
+            else -> TypingRules.wordBefore(before)
+        }
+        sentenceStart.value = TypingRules.startsSentence(before)
+        textVersion.value++
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -170,7 +216,7 @@ class GoatKeyboardService : InputMethodService(),
             return
         }
 
-        if (text == " " && settings.doubleSpacePeriod) {
+        if (text == " " && settings.doubleSpacePeriod && fieldRules.value.prose) {
             val now = System.currentTimeMillis()
             val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
             if (now - lastSpaceMs < 420L && before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
@@ -184,46 +230,57 @@ class GoatKeyboardService : InputMethodService(),
             lastSpaceMs = now
         }
 
-        val isBoundary = text == " " || text == "." || text == "," || text == "!" || text == "?" || text == "،"
+        val rules = fieldRules.value
+        if (!rules.words) {
+            // Passwords, addresses and numbers are typed exactly as they are.
+            lastAutoCorrection = null
+            ic.commitText(text, 1)
+            return
+        }
+
+        val isBoundary = text.length == 1 && text[0] in BOUNDARIES
         if (isBoundary) {
-            val token = currentToken.value
+            val before = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+            val token = if (lang.code in UNSPACED) currentToken.value.takeIf { before.endsWith(it) }.orEmpty()
+            else TypingRules.wordBefore(before)
+            lastAutoCorrection = null
             if (token.isNotEmpty()) {
-                val result = AutoCorrectEngine.analyze(
+                val replacement = AutoCorrectEngine.analyze(
                     language = lang,
                     currentToken = token,
                     previousWord = previousWord.value,
                     personalWords = settings.personalDictionary.toSet(),
                     autoCorrectEnabled = settings.autoCorrectEnabled,
                     predictionsEnabled = settings.predictionsEnabled
-                )
-                val replacement = result.autoCorrectReplacement
+                ).autoCorrectReplacement
                 if (replacement != null) {
+                    ic.beginBatchEdit()
                     ic.deleteSurroundingText(token.length, 0)
                     ic.commitText(replacement + text, 1)
+                    ic.endBatchEdit()
                     previousWord.value = replacement
-                    lastAutoCorrection = token to replacement
+                    lastAutoCorrection = Triple(token, replacement, text)
                 } else {
                     ic.commitText(text, 1)
                     previousWord.value = token
-                    lastAutoCorrection = null
                 }
                 currentToken.value = ""
                 return
             }
-            lastAutoCorrection = null
             ic.commitText(text, 1)
             return
         }
 
         lastAutoCorrection = null
-        currentToken.value = (currentToken.value + text).takeLast(24)
+        currentToken.value = (currentToken.value + text).takeLast(48)
         ic.commitText(text, 1)
     }
 
     private fun handleSuggestion(suggestion: String, settings: KeyboardSettings) {
         val ic = currentInputConnection ?: return
         val lang = LanguageRegistry.getByCode(settings.activeLanguageCode)
-        val tokenLen = currentToken.value.length
+        val before = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val tokenLen = currentToken.value.takeIf { before.endsWith(it) }?.length ?: 0
         if (tokenLen > 0) {
             ic.deleteSurroundingText(tokenLen, 0)
         }
@@ -238,14 +295,20 @@ class GoatKeyboardService : InputMethodService(),
         val ic = currentInputConnection ?: return
         val lang = LanguageRegistry.getByCode(settings.activeLanguageCode)
 
+        if (!ic.getSelectedText(0).isNullOrEmpty()) {
+            lastAutoCorrection = null
+            ic.commitText("", 1)
+            return
+        }
+
         val lastAuto = lastAutoCorrection
         if (lastAuto != null) {
-            val (orig, corrected) = lastAuto
-            val before = ic.getTextBeforeCursor(corrected.length + 1, 0)?.toString().orEmpty()
-            if (before == "$corrected ") {
-                ic.deleteSurroundingText(corrected.length + 1, 0)
-                ic.commitText(orig, 1)
-                currentToken.value = orig
+            val (original, corrected, mark) = lastAuto
+            val typed = corrected + mark
+            if (ic.getTextBeforeCursor(typed.length, 0)?.toString() == typed) {
+                ic.deleteSurroundingText(typed.length, 0)
+                ic.commitText(original, 1)
+                currentToken.value = original
                 lastAutoCorrection = null
                 return
             }
@@ -264,11 +327,12 @@ class GoatKeyboardService : InputMethodService(),
         if (currentToken.value.isNotEmpty()) {
             currentToken.value = currentToken.value.dropLast(1)
         }
-        val selected = ic.getSelectedText(0)
-        if (!selected.isNullOrEmpty()) {
-            ic.commitText("", 1)
+        val length = TypingRules.backspaceLength(ic.getTextBeforeCursor(32, 0)?.toString().orEmpty())
+        if (length > 0) {
+            ic.deleteSurroundingText(length, 0)
         } else {
-            ic.deleteSurroundingText(1, 0)
+            // The box does not let us read it: let it handle the key itself.
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         }
     }
 
@@ -296,13 +360,19 @@ class GoatKeyboardService : InputMethodService(),
         currentToken.value = ""
         previousWord.value = ""
         lastAutoCorrection = null
-        val editorInfo = currentInputEditorInfo
-        val action = editorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_UNSPECIFIED
-        if (action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
+        val options = currentInputEditorInfo?.imeOptions ?: 0
+        val action = options and EditorInfo.IME_MASK_ACTION
+        // Chat boxes set this flag to say that Enter means a new line, not Send.
+        val newLine = options and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+        if (!newLine && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
             ic.performEditorAction(action)
         } else {
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         }
+    }
+
+    private companion object {
+        val UNSPACED = setOf("zh_cn", "zh_tw", "yue", "ja")
+        const val BOUNDARIES = " .,!?،؟"
     }
 }

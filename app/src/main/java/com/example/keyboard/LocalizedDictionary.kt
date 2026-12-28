@@ -41,14 +41,14 @@ object LocalizedDictionary {
             "light", "bright", "glow", "edge", "border", "sharp", "soft", "crisp", "silk", "heavy"
         ),
         typoMap = mapOf(
-            "i" to "I", "im" to "I'm", "ive" to "I've", "ill" to "I'll", "id" to "I'd",
+            "i" to "I", "im" to "I'm", "ive" to "I've", 
             "teh" to "the", "hte" to "the", "adn" to "and", "nad" to "and", "taht" to "that",
             "waht" to "what", "wht" to "what", "thsi" to "this", "tihs" to "this", "yuor" to "your",
             "yuo" to "you", "youre" to "you're", "dont" to "don't", "cant" to "can't", "wont" to "won't",
             "didnt" to "didn't", "doesnt" to "doesn't", "isnt" to "isn't", "arent" to "aren't",
             "wasnt" to "wasn't", "werent" to "weren't", "wouldnt" to "wouldn't", "couldnt" to "couldn't",
             "shouldnt" to "shouldn't", "havent" to "haven't", "hasnt" to "hasn't", "thats" to "that's",
-            "whats" to "what's", "heres" to "here's", "theres" to "there's", "lets" to "let's",
+            "whats" to "what's", "heres" to "here's", "theres" to "there's",
             "recieve" to "receive", "beleive" to "believe", "definately" to "definitely",
             "seperate" to "separate", "becuase" to "because", "beacuse" to "because",
             "tommorow" to "tomorrow", "tomorow" to "tomorrow", "freind" to "friend",
@@ -90,8 +90,8 @@ object LocalizedDictionary {
         ),
         typoMap = mapOf(
             "espanol" to "español", "manana" to "mañana", "tambien" to "también",
-            "esta" to "está", "como" to "cómo", "si" to "sí", "mas" to "más",
-            "adios" to "adiós", "perdon" to "perdón", "nino" to "niño", "ano" to "año",
+           
+            "adios" to "adiós", "perdon" to "perdón", "nino" to "niño",
             "corazon" to "corazón", "informacion" to "información", "cancion" to "canción",
             "dias" to "días", "numero" to "número", "increible" to "increíble",
             "musica" to "música", "diseno" to "diseño", "gracais" to "gracias", "hla" to "hola",
@@ -123,7 +123,7 @@ object LocalizedDictionary {
             "tres" to "très", "apres" to "après", "deja" to "déjà", "voila" to "voilà",
             "etre" to "être", "genial" to "génial", "ecran" to "écran", "theme" to "thème",
             "plait" to "plaît", "daccord" to "d'accord", "lumiere" to "lumière", "bonjur" to "bonjour",
-            "mreci" to "merci", "a bientot" to "à bientôt", "bientot" to "bientôt", "ou" to "où"
+            "mreci" to "merci", "a bientot" to "à bientôt", "bientot" to "bientôt"
         ),
         nextWords = mapOf(
             "bonjour" to listOf("à tous", "comment", "merci"),
@@ -144,7 +144,7 @@ object LocalizedDictionary {
             "zeit", "liebe", "musik", "straße", "heiß", "kalt", "licht", "nacht", "wasser", "kaffee"
         ),
         typoMap = mapOf(
-            "uber" to "über", "fur" to "für", "schon" to "schön", "spater" to "später",
+            "uber" to "über", "fur" to "für", "spater" to "später",
             "offnen" to "öffnen", "tschuss" to "tschüss", "strasse" to "Straße", "gross" to "groß",
             "heiss" to "heiß", "moglich" to "möglich", "fur" to "für", "gruss" to "Gruß",
             "dake" to "danke", "halol" to "hallo", "naturlich" to "natürlich", "glucklich" to "glücklich"
@@ -190,7 +190,7 @@ object LocalizedDictionary {
         ),
         typoMap = mapOf(
             "perche" to "perché", "piu" to "più", "cosi" to "così", "caffe" to "caffè",
-            "e" to "è", "gia" to "già", "pui" to "più", "grzie" to "grazie", "caio" to "ciao"
+            "gia" to "già", "pui" to "più", "grzie" to "grazie", "caio" to "ciao"
         ),
         nextWords = mapOf(
             "grazie" to listOf("mille", "di cuore"),
@@ -234,8 +234,8 @@ object LocalizedDictionary {
             "tôi", "người", "yêu", "gia", "đình", "hôm", "nay", "ngày", "mai", "thời", "gian"
         ),
         typoMap = mapOf(
-            "chao" to "chào", "khong" to "không", "duoc" to "được", "cam" to "cảm", "on" to "ơn",
-            "nguoi" to "người", "dep" to "đẹp", "tuyet" to "tuyệt", "viet" to "Việt", "ban" to "bạn"
+            "khong" to "không", "duoc" to "được",
+            "nguoi" to "người", "dep" to "đẹp", "tuyet" to "tuyệt", "viet" to "Việt"
         ),
         nextWords = mapOf(
             "xin" to listOf("chào", "cảm ơn", "lỗi"),
@@ -283,7 +283,7 @@ object LocalizedDictionary {
         ),
         typoMap = mapOf(
             "مرحبا" to "مرحباً", "شكرا" to "شكراً", "عفوا" to "عفواً", "جدا" to "جداً",
-            "غدا" to "غداً", "حسنا" to "حسناً", "انشاءالله" to "إن شاء الله", "السلام" to "السلام عليكم"
+            "غدا" to "غداً", "حسنا" to "حسناً", "انشاءالله" to "إن شاء الله"
         ),
         nextWords = mapOf(
             "السلام" to listOf("عليكم"),

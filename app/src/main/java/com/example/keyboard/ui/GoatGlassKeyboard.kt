@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -135,7 +136,10 @@ fun GoatGlassKeyboard(
     onUpdateSettings: (((KeyboardSettings) -> KeyboardSettings) -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onEditAction: ((String) -> Unit)? = null,
-    onHideKeyboard: (() -> Unit)? = null
+    onHideKeyboard: (() -> Unit)? = null,
+    /** From the text box: whether a sentence starts at the cursor. Null when there is no text box. */
+    sentenceStart: Boolean? = null,
+    textVersion: Int = 0
 ) {
     val view = LocalView.current
     val activeLang = remember(settings.activeLanguageCode) {
@@ -165,6 +169,17 @@ fun GoatGlassKeyboard(
     var activePanel by remember { mutableStateOf(KeyboardPanel.NONE) }
     var shiftState by remember(activeLang.code) {
         mutableStateOf(if (settings.autoCapitalize && alphaLayout.hasShiftCase) ShiftState.ONCE else ShiftState.OFF)
+    }
+    // Follows the text after every change, so capitals return after ". ", "! " or a new line.
+    // Shift pressed by hand stays until the text changes, and caps lock is never touched.
+    LaunchedEffect(textVersion, sentenceStart, settings.autoCapitalize, activeLang.code) {
+        if (sentenceStart != null && shiftState != ShiftState.LOCKED) {
+            shiftState = if (settings.autoCapitalize && alphaLayout.hasShiftCase && sentenceStart) {
+                ShiftState.ONCE
+            } else {
+                ShiftState.OFF
+            }
+        }
     }
     var activeEmojiCatIdx by remember { mutableIntStateOf(0) }
 
@@ -812,7 +827,7 @@ fun GoatGlassKeyboard(
                             onClick = {
                                 hapticEngine.perform(KeyFeedbackType.SPACE_ENTER, settings, view)
                                 onEnter()
-                                if (settings.autoCapitalize && alphaLayout.hasShiftCase) {
+                                if (sentenceStart == null && settings.autoCapitalize && alphaLayout.hasShiftCase) {
                                     shiftState = ShiftState.ONCE
                                 }
                             }
