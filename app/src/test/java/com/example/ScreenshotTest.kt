@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import com.example.data.AccountProfile
 import com.example.data.AccountState
 import com.example.data.AccountStatus
@@ -20,6 +23,7 @@ import com.example.ime.ImeActivationState
 import com.example.keyboard.ui.GoatGlassKeyboard
 import com.example.ui.screens.HomeScreen
 import com.example.ui.theme.MyApplicationTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,6 +87,40 @@ class ScreenshotTest {
 
     @Test
     fun litKeyboard() = keyboard("rgb", KeyboardSettings(gamingModeEnabled = true, rgbEffect = RgbEffect.WAVE))
+
+    @Test
+    fun tapsInOrderEvenWhenFingersOverlap() {
+        val haptics = HapticEngine(RuntimeEnvironment.getApplication())
+        val typed = StringBuilder()
+        compose.setContent {
+            MyApplicationTheme {
+                GoatGlassKeyboard(
+                    settings = KeyboardSettings(autoCapitalize = false),
+                    hapticEngine = haptics,
+                    currentToken = "",
+                    onCommitText = { typed.append(it) },
+                    onCommitSuggestion = {},
+                    onBackspace = {},
+                    onEnter = {},
+                    onSwitchLanguage = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        fun centre(label: String) = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot.center
+        val a = centre("a")
+        val l = centre("l")
+        compose.onRoot().performTouchInput {
+            down(0, a)
+            down(1, l)
+            up(1)
+            up(0)
+            down(0, a)
+            up(0)
+        }
+        compose.waitForIdle()
+        assertEquals("ala", typed.toString())
+    }
 
     @Test
     fun home() {

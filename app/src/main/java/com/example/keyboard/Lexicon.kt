@@ -19,6 +19,11 @@ class Lexicon(words: List<String>) {
     fun completions(prefix: String, count: Int): List<String> {
         val p = prefix.lowercase()
         var i = sorted.binarySearch(p).let { if (it < 0) -it - 1 else it + 1 }
+        // A letter or two match thousands of words: walking the frequency list is far quicker than sorting them.
+        if (p.length <= 2) {
+            return words.asSequence().map { it.lowercase() }
+                .filter { it.length > p.length && it.startsWith(p) }.distinct().take(count).toList()
+        }
         val found = ArrayList<String>()
         while (i < sorted.size && sorted[i].startsWith(p)) found += sorted[i++]
         found.sortBy { rank.getValue(it) }

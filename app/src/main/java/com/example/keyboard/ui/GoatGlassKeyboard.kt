@@ -59,6 +59,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.runtime.key
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -166,6 +169,7 @@ fun GoatGlassKeyboard(
 ) {
     val context = LocalContext.current
     val registry = remember { KeyRegistry() }
+    val touch = remember { TypingTouch() }
     var emojiQuery by remember { mutableStateOf<String?>(null) }
     var swipeChoices by remember { mutableStateOf<List<String>>(emptyList()) }
     val scope = rememberCoroutineScope()
@@ -454,6 +458,7 @@ fun GoatGlassKeyboard(
 
             SwipeArea(
                 registry = registry,
+                touch = touch,
                 enabled = swipeOn,
                 letterIds = { letters.map { "c_$it" } },
                 accent = settings.tint.accent,
@@ -696,6 +701,8 @@ fun GoatGlassKeyboard(
                         )
                     }
                     else -> {
+                    key(activeLang.code, mode) {
+                    DisposableEffect(Unit) { onDispose { registry.bounds.clear() } }
                     // ─── OPTIONAL NUMBER ROW (script-localized!) ────
                     if (settings.showNumberRow && mode == LayoutMode.ALPHA) {
                         Row(
@@ -714,7 +721,9 @@ fun GoatGlassKeyboard(
                                     isSubtle = true,
                                     rgbColor = keyRgbColor(px),
                                     rgbReactiveOnly = rgbReactiveOnly,
-                                    modifier = Modifier.weight(1f).trackKey(registry, "n_$num"),
+                                    touch = touch,
+                                id = "n_$num",
+                                modifier = Modifier.weight(1f).trackKey(registry, "n_$num"),
                                     onTap = { commitChar(it) }
                                 )
                             }
@@ -740,6 +749,8 @@ fun GoatGlassKeyboard(
                                 hapticEngine = hapticEngine,
                                 rgbColor = keyRgbColor(px),
                                 rgbReactiveOnly = rgbReactiveOnly,
+                                touch = touch,
+                                id = "c_${activeLayout.row1.getOrElse(idx) { ch }}",
                                 modifier = Modifier.weight(1f).trackKey(registry, "c_${activeLayout.row1.getOrElse(idx) { ch }}"),
                                 onTap = { commitChar(it) }
                             )
@@ -767,6 +778,8 @@ fun GoatGlassKeyboard(
                                 hapticEngine = hapticEngine,
                                 rgbColor = keyRgbColor(px),
                                 rgbReactiveOnly = rgbReactiveOnly,
+                                touch = touch,
+                                id = "c_${activeLayout.row2.getOrElse(idx) { ch }}",
                                 modifier = Modifier.weight(1f).trackKey(registry, "c_${activeLayout.row2.getOrElse(idx) { ch }}"),
                                 onTap = { commitChar(it) }
                             )
@@ -814,7 +827,7 @@ fun GoatGlassKeyboard(
                                     cornerRadius = keyCorner,
                                     rgbColor = keyRgbColor(0.05f),
                                     rgbReactiveOnly = rgbReactiveOnly,
-                                    modifier = Modifier.weight(1.4f),
+                                    modifier = Modifier.weight(1.4f).trackKey(registry, "page1"),
                                     onClick = {
                                         hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
                                         mode = LayoutMode.SYMBOLS_2
@@ -829,7 +842,7 @@ fun GoatGlassKeyboard(
                                     cornerRadius = keyCorner,
                                     rgbColor = keyRgbColor(0.05f),
                                     rgbReactiveOnly = rgbReactiveOnly,
-                                    modifier = Modifier.weight(1.4f),
+                                    modifier = Modifier.weight(1.4f).trackKey(registry, "page2"),
                                     onClick = {
                                         hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
                                         mode = LayoutMode.SYMBOLS_1
@@ -852,6 +865,8 @@ fun GoatGlassKeyboard(
                                 hapticEngine = hapticEngine,
                                 rgbColor = keyRgbColor(px),
                                 rgbReactiveOnly = rgbReactiveOnly,
+                                touch = touch,
+                                id = "c_$baseCh",
                                 modifier = Modifier.weight(1f).trackKey(registry, "c_$baseCh"),
                                 onTap = { commitChar(it) }
                             )
@@ -927,6 +942,7 @@ fun GoatGlassKeyboard(
                                 .testTag("key_space")
                                 .trackKey(registry, "space"),
                             onCursorMove = onCursorMove,
+                            touch = touch,
                             onTap = { commitChar(" ") },
                             onSwipeDirection = { dir ->
                                 if (settings.spaceSwipeLangSwitch && enabledLangs.size > 1) {
@@ -948,7 +964,9 @@ fun GoatGlassKeyboard(
                             hapticEngine = hapticEngine,
                             rgbColor = keyRgbColor(0.80f),
                             rgbReactiveOnly = rgbReactiveOnly,
-                            modifier = Modifier.weight(0.95f).trackKey(registry, "period"),
+                            touch = touch,
+                                id = "period",
+                                modifier = Modifier.weight(0.95f).trackKey(registry, "period"),
                             onTap = { commitChar(it) }
                         )
 
@@ -973,6 +991,7 @@ fun GoatGlassKeyboard(
                                 }
                             }
                         )
+                    }
                     }
                 }
             }
@@ -1135,6 +1154,8 @@ private fun GlassCharKey(
     height: Dp,
     cornerRadius: Dp,
     hapticEngine: HapticEngine,
+    touch: TypingTouch,
+    id: String,
     modifier: Modifier = Modifier,
     isSubtle: Boolean = false,
     rgbColor: Color? = null,
@@ -1142,7 +1163,6 @@ private fun GlassCharKey(
     onTap: (String) -> Unit
 ) {
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
     val currentLabel by rememberUpdatedState(label)
     val currentAlts by rememberUpdatedState(alternates)
     val currentSettings by rememberUpdatedState(settings)
@@ -1150,11 +1170,28 @@ private fun GlassCharKey(
 
     var pressed by remember { mutableStateOf(false) }
     var showAltPopup by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.91f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessHigh, dampingRatio = 0.65f),
-        label = "key_scale"
-    )
+    // No animation: the key answers on the very frame it is touched.
+    val scale = if (pressed) 0.92f else 1f
+    DisposableEffect(id) {
+        val handler = KeyHandler(
+            press = { down ->
+                pressed = down
+                if (down) hapticEngine.perform(KeyFeedbackType.KEY_TAP, currentSettings, view)
+            },
+            commit = { currentOnTap(currentLabel) },
+            longPress = {
+                if (currentAlts.isEmpty()) {
+                    false
+                } else {
+                    showAltPopup = true
+                    hapticEngine.perform(KeyFeedbackType.LONG_PRESS, currentSettings, view)
+                    true
+                }
+            },
+        )
+        touch.keys[id] = handler
+        onDispose { if (touch.keys[id] === handler) touch.keys.remove(id) }
+    }
     val ink = keyboardKeyTextColor(settings.glassStyle)
     val labelColor = when {
         rgbColor != null && (!rgbReactiveOnly || pressed) -> rgbLegendColor(
@@ -1186,30 +1223,13 @@ private fun GlassCharKey(
                     rgbGlow = settings.rgbGlow,
                     rgbReactiveOnly = rgbReactiveOnly
                 )
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        pressed = true
-                        hapticEngine.perform(KeyFeedbackType.KEY_TAP, currentSettings, view)
-
-                        var longPressTriggered = false
-                        val job = scope.launch {
-                            delay(340L)
-                            if (currentAlts.isNotEmpty()) {
-                                longPressTriggered = true
-                                showAltPopup = true
-                                hapticEngine.perform(KeyFeedbackType.LONG_PRESS, currentSettings, view)
-                            }
-                        }
-                        val up = waitForUpOrCancellation()
-                        job.cancel()
-                        pressed = false
-                        if (!longPressTriggered && up != null) {
-                            currentOnTap(currentLabel)
-                        }
+                .semantics {
+                    contentDescription = label
+                    onClick {
+                        currentOnTap(currentLabel)
+                        true
                     }
-                }
-                .semantics { contentDescription = label },
+                },
             contentAlignment = Alignment.Center
         ) {
             if (alternates.isNotEmpty() && !isSubtle) {
@@ -1233,35 +1253,12 @@ private fun GlassCharKey(
             )
         }
 
-        // Floating glass preview lens while pressed
         if (pressed && settings.showKeyPopup && !showAltPopup) {
-            Popup(
-                alignment = Alignment.TopCenter,
-                offset = IntOffset(0, -148),
-                properties = PopupProperties(focusable = false, clippingEnabled = false)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 52.dp)
-                        .height(56.dp)
-                        .shadow(14.dp, RoundedCornerShape(16.dp))
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(ObsidianDeep.copy(alpha = 0.78f))
-                        .border(
-                            1.2.dp,
-                            (rgbColor ?: settings.tint.rimGlow).copy(alpha = 0.90f),
-                            RoundedCornerShape(16.dp)
-                        )
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (rgbColor != null) rgbLegendColor(rgbColor, pressed = true) else CrystalWhite
-                    )
-                }
+            val rim = rgbColor ?: settings.tint.rimGlow
+            DisposableEffect(label) {
+                val preview = KeyPreview(id, label, rim)
+                touch.preview = preview
+                onDispose { if (touch.preview === preview) touch.preview = null }
             }
         }
 
@@ -1560,6 +1557,7 @@ private fun GlassSpacebarKey(
     rgbColor: Color? = null,
     rgbReactiveOnly: Boolean = false,
     onCursorMove: ((Int) -> Unit)? = null,
+    touch: TypingTouch,
     onTap: () -> Unit,
     onSwipeDirection: (Int) -> Unit
 ) {
@@ -1612,6 +1610,11 @@ private fun GlassSpacebarKey(
                     // A quick flick changes language; holding first turns the bar into a cursor slider.
                     var moved = 0f
                     var slid = false
+                    val tap = {
+                        hapticEngine.perform(KeyFeedbackType.SPACE_ENTER, currentSettings, view)
+                        currentTap()
+                    }
+                    touch.pendingSpace = tap
                     val step = 12.dp.toPx()
                     while (true) {
                         val event = awaitPointerEvent()
@@ -1635,12 +1638,12 @@ private fun GlassSpacebarKey(
                         }
                     }
                     pressed = false
-                    if (!cancelled && !slid) {
+                    val typed = touch.pendingSpace !== tap
+                    if (!cancelled && !slid && !typed) {
                         if (abs(totalDx) > 58f) {
                             currentSwipe(if (totalDx > 0f) 1 else -1)
-                        } else {
-                            hapticEngine.perform(KeyFeedbackType.SPACE_ENTER, currentSettings, view)
-                            currentTap()
+                        } else if (touch.pendingSpace === tap) {
+                            tap()
                         }
                     }
                 }
