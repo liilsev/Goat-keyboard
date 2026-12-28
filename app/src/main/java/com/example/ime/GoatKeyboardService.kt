@@ -316,6 +316,12 @@ class GoatKeyboardService : InputMethodService(),
             return
         }
 
+        // A double-space period is valid only for two consecutive space taps.
+        // Any letter, punctuation, or other committed text breaks the sequence.
+        if (text != " " || !settings.doubleSpacePeriod || !fieldRules.value.prose) {
+            lastSpaceMs = 0L
+        }
+
         if (text == " " && settings.doubleSpacePeriod && fieldRules.value.prose) {
             val now = System.currentTimeMillis()
             val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
