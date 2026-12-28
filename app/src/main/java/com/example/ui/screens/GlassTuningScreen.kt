@@ -96,7 +96,7 @@ private enum class CustomCategory(val label: String) {
     COLORS("Colors"),
     WALLPAPERS("Wallpapers"),
     HAPTICS("Haptics"),
-    SMART("Smart & Dict")
+    SMART("Typing")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -867,9 +867,9 @@ fun GlassTuningScreen(
 
                 CustomCategory.SMART -> {
                     item {
-                        SectionCard(title = "Auto-Correction & Localized Intelligence", settings = settings) {
+                        SectionCard(title = "Auto-correction", settings = settings) {
                             GlassToggleRow("Auto-Correction", "Fix typos & restore accents on Space", settings.autoCorrectEnabled, settings.tint.accent, onSetAutoCorrect)
-                            GlassToggleRow("Smart Predictions", "Next-word & phrase suggestions", settings.predictionsEnabled, settings.tint.accent, onSetPredictions)
+                            GlassToggleRow("Predictions", "Next-word & phrase suggestions", settings.predictionsEnabled, settings.tint.accent, onSetPredictions)
                             GlassToggleRow("Auto-Capitalize", "Capitalize first letter of sentences", settings.autoCapitalize, settings.tint.accent, onSetAutoCap)
                             GlassToggleRow("Double-Space Period", "Insert period after two quick spaces", settings.doubleSpacePeriod, settings.tint.accent, onSetDoubleSpacePeriod)
                             GlassToggleRow("Number Row (Localized)", "Show script-native digits above keys", settings.showNumberRow, settings.tint.accent, onSetNumberRow)

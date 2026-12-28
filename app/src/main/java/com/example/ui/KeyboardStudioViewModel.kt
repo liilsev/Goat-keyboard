@@ -47,7 +47,7 @@ class KeyboardStudioViewModel(application: Application) : AndroidViewModel(appli
     private val _selectedTab = MutableStateFlow(StudioTab.HOME)
     val selectedTab: StateFlow<StudioTab> = _selectedTab.asStateFlow()
 
-    private val _playgroundText = MutableStateFlow("Try typing 'teh' or 'espanol' + Space ✨")
+    private val _playgroundText = MutableStateFlow("Try typing 'teh' or 'espanol' + Space")
     val playgroundText: StateFlow<String> = _playgroundText.asStateFlow()
 
     private val _currentToken = MutableStateFlow("")

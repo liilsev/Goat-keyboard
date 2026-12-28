@@ -40,7 +40,7 @@ object AutoCorrectEngine {
             val items = if (nextMatches.isNotEmpty()) {
                 nextMatches
             } else if (predictionsEnabled) {
-                pack.defaultStarters.ifEmpty { listOf(language.samplePhrase, "🐐", "✨") }
+                pack.defaultStarters.ifEmpty { listOf(language.samplePhrase, "🐐") }
             } else {
                 emptyList()
             }

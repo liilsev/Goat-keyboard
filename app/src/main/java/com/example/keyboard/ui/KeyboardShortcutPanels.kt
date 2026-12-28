@@ -26,7 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
-import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -193,7 +193,7 @@ fun ShortcutsGridPanel(
         ),
         ShortcutTileData(
             label = if (settings.autoCorrectEnabled) "Auto: ON" else "Auto: OFF",
-            icon = Icons.Default.AutoFixHigh,
+            icon = Icons.Default.Spellcheck,
             tag = "shortcut_autocorrect",
             active = settings.autoCorrectEnabled,
             onClick = onToggleAutoCorrect

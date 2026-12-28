@@ -4,12 +4,12 @@ object LanguageRegistry {
 
     val allLanguages: List<LanguageDef> = listOf(
         // ─── GLOBAL & EUROPEAN LATIN ──────────────────────────
-        LanguageDef("en_us", "English (US)", "English", "EN", ScriptGroup.LATIN, "qwerty", samplePhrase = "Clear glass feels unreal ✨"),
+        LanguageDef("en_us", "English (US)", "English", "EN", ScriptGroup.LATIN, "qwerty", samplePhrase = "Clear glass feels unreal"),
         LanguageDef("en_gb", "English (UK)", "English UK", "UK", ScriptGroup.LATIN, "qwerty", samplePhrase = "Brilliant glass keyboard!"),
         LanguageDef("es", "Spanish", "Español", "ES", ScriptGroup.LATIN, "qwerty_es", samplePhrase = "¡Qué teclado increíble!"),
         LanguageDef("fr", "French", "Français", "FR", ScriptGroup.LATIN, "azerty", samplePhrase = "Bonjour, verre cristallin !"),
         LanguageDef("de", "German", "Deutsch", "DE", ScriptGroup.LATIN, "qwertz", samplePhrase = "Glasklar und wunderbar!"),
-        LanguageDef("it", "Italian", "Italiano", "IT", ScriptGroup.LATIN, "qwerty", samplePhrase = "Ciao! Vetro puro ✨"),
+        LanguageDef("it", "Italian", "Italiano", "IT", ScriptGroup.LATIN, "qwerty", samplePhrase = "Ciao! Vetro puro"),
         LanguageDef("pt_br", "Portuguese (BR)", "Português BR", "PT", ScriptGroup.LATIN, "qwerty", samplePhrase = "Olá, teclado incrível!"),
         LanguageDef("pt_pt", "Portuguese (PT)", "Português PT", "PT", ScriptGroup.LATIN, "qwerty", samplePhrase = "Olá de Portugal!"),
         LanguageDef("nl", "Dutch", "Nederlands", "NL", ScriptGroup.LATIN, "qwerty", samplePhrase = "Hallo, helder glas!"),
@@ -101,7 +101,7 @@ object LanguageRegistry {
         LanguageDef("os", "Ossetian", "Ирон", "OS", ScriptGroup.CYRILLIC, "cyrillic_ru", samplePhrase = "Салам!"),
 
         // ─── ARABIC & PERSO-ARABIC (RTL) ──────────────────────
-        LanguageDef("ar", "Arabic", "العربية", "ع", ScriptGroup.ARABIC, "arabic", isRtl = true, samplePhrase = "مرحباً! زجاج شفاف ✨"),
+        LanguageDef("ar", "Arabic", "العربية", "ع", ScriptGroup.ARABIC, "arabic", isRtl = true, samplePhrase = "مرحباً! زجاج شفاف"),
         LanguageDef("fa", "Persian (Farsi)", "فارسی", "FA", ScriptGroup.ARABIC, "persian", isRtl = true, samplePhrase = "سلام! شیشه شفاف"),
         LanguageDef("ur", "Urdu", "اردو", "UR", ScriptGroup.ARABIC, "urdu", isRtl = true, samplePhrase = "سلام! خوبصورت کی بورڈ"),
         LanguageDef("ps", "Pashto", "پښتو", "PS", ScriptGroup.ARABIC, "persian", isRtl = true, samplePhrase = "سلام!"),
@@ -111,7 +111,7 @@ object LanguageRegistry {
         LanguageDef("ks", "Kashmiri", "کٲشُر", "KS", ScriptGroup.ARABIC, "urdu", isRtl = true, samplePhrase = "آداب!"),
 
         // ─── INDIC / BRAHMIC SCRIPTS ──────────────────────────
-        LanguageDef("hi", "Hindi", "हिन्दी", "हि", ScriptGroup.INDIC, "devanagari", samplePhrase = "नमस्ते! साफ़ ग्लास कीबोर्ड ✨"),
+        LanguageDef("hi", "Hindi", "हिन्दी", "हि", ScriptGroup.INDIC, "devanagari", samplePhrase = "नमस्ते! साफ़ ग्लास कीबोर्ड"),
         LanguageDef("mr", "Marathi", "मराठी", "मर", ScriptGroup.INDIC, "devanagari", samplePhrase = "नमस्कार!"),
         LanguageDef("ne", "Nepali", "नेपाली", "ने", ScriptGroup.INDIC, "devanagari", samplePhrase = "नमस्ते नेपाल!"),
         LanguageDef("sa", "Sanskrit", "संस्कृतम्", "सं", ScriptGroup.INDIC, "devanagari", samplePhrase = "नमः सर्वेभ्यः"),

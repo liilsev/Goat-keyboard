@@ -281,7 +281,7 @@ data class KeyboardSettings(
         )
         val DEFAULT_SNIPPETS = listOf(
             "On my way! 🚀",
-            "Thanks so much ✨",
+            "Thanks so much",
             "Call me when free",
             "Sounds great, see you soon!",
             "Typed with Goat Keyboard 🐐"

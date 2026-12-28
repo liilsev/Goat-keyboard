@@ -225,7 +225,7 @@ object InputComposer {
         val clean = currentToken.trim().lowercase()
         return when {
             language.code == "zh_cn" || language.code == "yue" -> {
-                if (clean.isEmpty()) listOf("你好", "谢谢", "透明", "玻璃", "键盘", "✨")
+                if (clean.isEmpty()) listOf("你好", "谢谢", "透明", "玻璃", "键盘")
                 else {
                     val exact = pinyinDict[clean].orEmpty()
                     val prefix = pinyinDict.entries
@@ -235,7 +235,7 @@ object InputComposer {
                 }
             }
             language.code == "ja" -> {
-                if (clean.isEmpty()) listOf("こんにちは", "ありがとう", "透明", "ガラス", "最高", "✨")
+                if (clean.isEmpty()) listOf("こんにちは", "ありがとう", "透明", "ガラス", "最高")
                 else {
                     val exact = japaneseDict[clean].orEmpty()
                     val prefix = japaneseDict.entries
@@ -248,13 +248,13 @@ object InputComposer {
                 if (clean.isEmpty()) listOf("안녕하세요", "감사합니다", "최고", "유리", "키보드", "🐐")
                 else emptyList()
             }
-            language.code == "ar" -> listOf("مرحباً", "شكراً", "رائع", "جميل", "✨")
-            language.code == "hi" -> listOf("नमस्ते", "धन्यवाद", "शानदार", "ग्लास", "✨")
+            language.code == "ar" -> listOf("مرحباً", "شكراً", "رائع", "جميل")
+            language.code == "hi" -> listOf("नमस्ते", "धन्यवाद", "शानदार", "ग्लास")
             language.code == "ru" -> listOf("Привет", "Спасибо", "Класс", "Стекло", "🔥")
             language.code == "es" -> listOf("¡Hola!", "Gracias", "Increíble", "Genial", "🔥")
-            language.code == "fr" -> listOf("Bonjour", "Merci", "Génial", "Super", "✨")
+            language.code == "fr" -> listOf("Bonjour", "Merci", "Génial", "Super")
             language.code == "de" -> listOf("Hallo", "Danke", "Super", "Glasklar", "🔥")
-            else -> listOf(language.samplePhrase, "🐐", "✨", "🔥")
+            else -> listOf(language.samplePhrase, "🐐", "🔥")
         }
     }
 }

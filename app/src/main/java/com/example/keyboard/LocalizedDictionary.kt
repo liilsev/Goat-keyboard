@@ -486,7 +486,7 @@ object LocalizedDictionary {
         "sw" -> swPack
         else -> LangPack(
             words = listOf(language.samplePhrase),
-            defaultStarters = listOf(language.samplePhrase, "✨", "🐐", "🔥")
+            defaultStarters = listOf(language.samplePhrase, "🐐", "🔥")
         )
     }
 }

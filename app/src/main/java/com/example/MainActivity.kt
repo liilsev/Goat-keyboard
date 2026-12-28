@@ -29,12 +29,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.Icon
@@ -370,7 +370,7 @@ private fun GlassBottomNavBar(
             )
             NavPillItem(
                 label = stringResource(R.string.studio_tab_glass),
-                icon = if (selectedTab == StudioTab.GLASS) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome,
+                icon = if (selectedTab == StudioTab.GLASS) Icons.Filled.Palette else Icons.Outlined.Palette,
                 selected = selectedTab == StudioTab.GLASS,
                 accent = settings.tint.accent,
                 testTag = "nav_glass",
