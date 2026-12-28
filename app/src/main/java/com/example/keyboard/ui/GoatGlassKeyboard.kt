@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardCapslock
@@ -531,7 +532,7 @@ fun GoatGlassKeyboard(
                             else (activeLayout.numberRow.takeIf { settings.showNumberRow && mode == LayoutMode.ALPHA }.orEmpty())
                                 .map { "n_$it" } +
                                 (activeLayout.row1 + activeLayout.row2 + activeLayout.row3).map { "c_$it" } +
-                                listOf("shift", "back", "symbols", "globe", "space", "period", "enter")
+                                listOf("shift", "back", "symbols", "globe", "space", "emoji", "period", "enter")
                         },
                         enabled = rgbActive,
                         effect = settings.rgbEffect,
@@ -571,11 +572,6 @@ fun GoatGlassKeyboard(
                         onClipboard = { open(KeyboardPanel.CLIPBOARD) },
                         onCursor = { open(KeyboardPanel.CURSOR) },
                         onTheme = { open(KeyboardPanel.THEME) },
-                        onEmoji = {
-                            hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
-                            activePanel = KeyboardPanel.NONE
-                            mode = if (mode == LayoutMode.EMOJI) LayoutMode.ALPHA else LayoutMode.EMOJI
-                        },
                         onVoice = onVoice
                     )
                 }
@@ -997,7 +993,7 @@ fun GoatGlassKeyboard(
                             rgbColor = keyRgbColor(0.50f),
                             rgbReactiveOnly = rgbReactiveOnly,
                             modifier = Modifier
-                                .weight(3.8f)
+                                .weight(3.0f)
                                 .testTag("key_space")
                                 .trackKey(registry, "space"),
                             onCursorMove = onCursorMove,
@@ -1014,6 +1010,24 @@ fun GoatGlassKeyboard(
                             }
                         )
 
+                        GlassActionKey(
+                            icon = Icons.Default.EmojiEmotions,
+                            contentDescription = "Emoji",
+                            settings = settings,
+                            height = keyHeight,
+                            cornerRadius = keyCorner,
+                            rgbColor = keyRgbColor(0.70f),
+                            rgbReactiveOnly = rgbReactiveOnly,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("key_emoji")
+                                .trackKey(registry, "emoji"),
+                            onClick = {
+                                hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
+                                mode = LayoutMode.EMOJI
+                            }
+                        )
+
                         GlassCharKey(
                             label = if (activeLang.isRtl) "،" else ".",
                             alternates = listOf(",", "!", "?", "…", "।", "。", "؟", "-"),
@@ -1026,6 +1040,8 @@ fun GoatGlassKeyboard(
                             touch = touch,
                                 id = "period",
                                 modifier = Modifier.weight(0.95f).trackKey(registry, "period"),
+                            // Holding the full stop starts voice typing.
+                            onHold = onVoice,
                             onTap = { commitChar(it) }
                         )
 
@@ -1219,9 +1235,12 @@ private fun GlassCharKey(
     isSubtle: Boolean = false,
     rgbColor: Color? = null,
     rgbReactiveOnly: Boolean = false,
+    /** Replaces the list of other characters when the key is held. */
+    onHold: (() -> Unit)? = null,
     onTap: (String) -> Unit
 ) {
     val view = LocalView.current
+    val currentOnHold by rememberUpdatedState(onHold)
     val currentLabel by rememberUpdatedState(label)
     val currentAlts by rememberUpdatedState(alternates)
     val currentSettings by rememberUpdatedState(settings)
@@ -1239,7 +1258,12 @@ private fun GlassCharKey(
             },
             commit = { currentOnTap(currentLabel) },
             longPress = {
-                if (currentAlts.isEmpty()) {
+                val hold = currentOnHold
+                if (hold != null) {
+                    hapticEngine.perform(KeyFeedbackType.LONG_PRESS, currentSettings, view)
+                    hold()
+                    true
+                } else if (currentAlts.isEmpty()) {
                     false
                 } else {
                     showAltPopup = true
@@ -1291,7 +1315,14 @@ private fun GlassCharKey(
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (alternates.isNotEmpty() && !isSubtle) {
+            if (onHold != null) {
+                Icon(
+                    Icons.Default.Mic,
+                    contentDescription = null,
+                    tint = labelColor.copy(alpha = 0.7f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp).size(11.dp),
+                )
+            } else if (alternates.isNotEmpty() && !isSubtle) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)

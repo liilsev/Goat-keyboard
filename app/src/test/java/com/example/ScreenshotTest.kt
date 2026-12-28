@@ -66,6 +66,7 @@ class ScreenshotTest {
                         screenColor = screenColor,
                         attached = true,
                         bottomInset = 48.dp,
+                        onVoice = {},
                         hapticEngine = haptics,
                         currentToken = "",
                         onCommitText = {},

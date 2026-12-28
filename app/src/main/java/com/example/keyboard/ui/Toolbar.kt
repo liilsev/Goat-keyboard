@@ -14,9 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
@@ -55,7 +53,6 @@ fun GoatToolbar(
     onClipboard: () -> Unit,
     onCursor: () -> Unit,
     onTheme: () -> Unit,
-    onEmoji: () -> Unit,
     onVoice: (() -> Unit)?,
 ) {
     Row(
@@ -79,7 +76,7 @@ fun GoatToolbar(
         when {
             status.isNotEmpty() -> Text(
                 status,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).clickable(enabled = onVoice != null) { onVoice?.invoke() }.padding(vertical = 10.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = accent,
                 textAlign = TextAlign.Center,
@@ -122,8 +119,6 @@ fun GoatToolbar(
                 ToolButton(Icons.Default.Palette, "Quick themes", ink, "toolbar_theme_button", onTheme)
             }
         }
-        ToolButton(Icons.Default.EmojiEmotions, "Emoji", ink, "toolbar_emoji_button", onEmoji)
-        if (onVoice != null) ToolButton(Icons.Default.Mic, "Voice typing", accent, "toolbar_voice_button", onVoice)
     }
 }
 

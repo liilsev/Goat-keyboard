@@ -61,7 +61,7 @@ class TypingTouch {
 }
 
 /** Keys that look after their own touches. */
-private val OWN_TOUCH = listOf("shift", "back", "symbols", "globe", "space", "enter", "page1", "page2")
+private val OWN_TOUCH = listOf("shift", "back", "symbols", "globe", "space", "emoji", "enter", "page1", "page2")
 
 /**
  * The character key meant by a touch: the one under the finger, or the nearest
