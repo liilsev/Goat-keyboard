@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.example.data.AccountProfile
+import com.example.data.AccountState
+import com.example.data.AccountStatus
 import com.example.data.AccountSync
 import com.example.data.KeyboardSettings
 import com.example.data.RgbEffect
@@ -43,7 +46,7 @@ class ScreenshotTest {
         Base64.encodeToString(bytes, Base64.NO_WRAP).chunked(4000).forEach { println("SHOT $name $it") }
     }
 
-    private fun keyboard(name: String, settings: KeyboardSettings) {
+    private fun keyboard(name: String, settings: KeyboardSettings, account: AccountState? = null) {
         val haptics = HapticEngine(RuntimeEnvironment.getApplication())
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -51,6 +54,7 @@ class ScreenshotTest {
                 Box(Modifier.background(Color.Black)) {
                     GoatGlassKeyboard(
                         settings = settings,
+                        account = account,
                         hapticEngine = haptics,
                         currentToken = "",
                         onCommitText = {},
@@ -67,7 +71,15 @@ class ScreenshotTest {
     }
 
     @Test
-    fun plainKeyboard() = keyboard("keyboard", KeyboardSettings())
+    fun plainKeyboard() = keyboard(
+        "keyboard",
+        KeyboardSettings(),
+        AccountState(
+            AccountStatus.CONNECTED,
+            "goat@example.com",
+            profile = AccountProfile("Goat", "@goat", 100001L, "", "", 0L, null),
+        ),
+    )
 
     @Test
     fun litKeyboard() = keyboard("rgb", KeyboardSettings(gamingModeEnabled = true, rgbEffect = RgbEffect.WAVE))

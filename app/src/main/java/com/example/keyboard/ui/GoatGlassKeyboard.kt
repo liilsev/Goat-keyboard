@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -102,6 +103,7 @@ import com.example.keyboard.ScriptGroup
 import com.example.keyboard.Lexicons
 import com.example.keyboard.EmojiSearch
 import com.example.keyboard.Arabizi
+import com.example.data.AccountState
 import com.example.data.ClipHistory
 import com.example.data.GlassBackdrop
 import com.example.data.GlassStyle
@@ -158,7 +160,9 @@ fun GoatGlassKeyboard(
     onCursorMove: ((Int) -> Unit)? = null,
     onVoice: (() -> Unit)? = null,
     voiceStatus: String = "",
-    clipHistory: ClipHistory? = null
+    clipHistory: ClipHistory? = null,
+    account: AccountState? = null,
+    onManageAccount: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val registry = remember { KeyRegistry() }
@@ -492,14 +496,14 @@ fun GoatGlassKeyboard(
                         status = voiceStatus,
                         ink = ink,
                         accent = settings.tint.accent,
-                        languageBadge = activeLang.shortBadge,
+                        account = account,
+                        onAccount = { open(KeyboardPanel.ACCOUNT) },
                         onMenu = { open(KeyboardPanel.SHORTCUTS) },
                         onPick = { text ->
                             hapticEngine.perform(KeyFeedbackType.KEY_TAP, settings, view)
                             swipeChoices = emptyList()
                             onCommitSuggestion(text)
                         },
-                        onLanguage = { open(KeyboardPanel.LANGUAGES) },
                         onClipboard = { open(KeyboardPanel.CLIPBOARD) },
                         onCursor = { open(KeyboardPanel.CURSOR) },
                         onTheme = { open(KeyboardPanel.THEME) },
@@ -534,6 +538,19 @@ fun GoatGlassKeyboard(
                 }
 
                 when {
+                    activePanel == KeyboardPanel.ACCOUNT && account != null && account.signedIn -> {
+                        AccountPanel(
+                            account = account,
+                            height = (settings.keyHeightDp * 4.2f).dp,
+                            ink = ink,
+                            accent = settings.tint.accent,
+                            onManage = {
+                                activePanel = KeyboardPanel.NONE
+                                onManageAccount()
+                            },
+                            onClose = { activePanel = KeyboardPanel.NONE }
+                        )
+                    }
                     activePanel == KeyboardPanel.SHORTCUTS -> {
                         ShortcutsGridPanel(
                             settings = settings,
@@ -889,7 +906,12 @@ fun GoatGlassKeyboard(
                                 .weight(1.0f)
                                 .testTag("key_globe")
                                 .trackKey(registry, "globe"),
-                            onClick = cycleLanguage
+                            onClick = cycleLanguage,
+                            // Holding the globe lists every language.
+                            onLongClick = {
+                                hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
+                                activePanel = KeyboardPanel.LANGUAGES
+                            }
                         )
 
                         GlassSpacebarKey(
@@ -1301,6 +1323,7 @@ private fun GlassActionKey(
     isAccent: Boolean = false,
     rgbColor: Color? = null,
     rgbReactiveOnly: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -1310,6 +1333,7 @@ private fun GlassActionKey(
         label = "action_scale"
     )
     val currentClick by rememberUpdatedState(onClick)
+    val currentLongClick by rememberUpdatedState(onLongClick)
     val ink = if (rgbColor != null && (!rgbReactiveOnly || pressed || isAccent)) {
         rgbLegendColor(
             rgbColor = rgbColor,
@@ -1343,9 +1367,25 @@ private fun GlassActionKey(
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     pressed = true
-                    val up = waitForUpOrCancellation()
-                    pressed = false
-                    if (up != null) currentClick()
+                    val long = currentLongClick
+                    var up: PointerInputChange? = null
+                    val released = if (long == null) {
+                        up = waitForUpOrCancellation()
+                        true
+                    } else {
+                        withTimeoutOrNull(400L) {
+                            up = waitForUpOrCancellation()
+                            true
+                        } == true
+                    }
+                    if (released) {
+                        pressed = false
+                        if (up != null) currentClick()
+                    } else {
+                        long?.invoke()
+                        waitForUpOrCancellation()
+                        pressed = false
+                    }
                 }
             }
             .semantics { this.contentDescription = contentDescription },
@@ -1613,22 +1653,12 @@ private fun GlassSpacebarKey(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = "‹",
-                fontSize = 12.sp,
-                color = ink.copy(alpha = 0.52f)
-            )
-            Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
                 color = ink.copy(alpha = 0.80f),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "›",
-                fontSize = 12.sp,
-                color = ink.copy(alpha = 0.52f)
             )
         }
     }

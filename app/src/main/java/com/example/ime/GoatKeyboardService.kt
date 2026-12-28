@@ -5,18 +5,20 @@ import android.content.Intent
 import android.text.InputType
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
+import android.os.Build
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import com.example.MainActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -78,6 +80,8 @@ class GoatKeyboardService : InputMethodService(),
     private var lastSpaceMs: Long = 0L
     private var activeCode = "en_us"
     private val fieldSession = mutableStateOf(0)
+    /** Pixels of the keyboard that would sit under the navigation bar. */
+    private val bottomInset = mutableStateOf(0)
     private val numericField = mutableStateOf(false)
     private val passwordField = mutableStateOf(false)
     /** The word just swiped: a following letter gets a space, backspace removes it whole. */
@@ -114,20 +118,21 @@ class GoatKeyboardService : InputMethodService(),
             decorView.setViewTreeSavedStateRegistryOwner(this)
         }
 
-        return ComposeView(this).apply {
+        val input = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setViewTreeLifecycleOwner(this@GoatKeyboardService)
             setViewTreeViewModelStoreOwner(this@GoatKeyboardService)
             setViewTreeSavedStateRegistryOwner(this@GoatKeyboardService)
             setContent {
+                val account by accountSync.state.collectAsState()
+                val bottom = with(LocalDensity.current) { bottomInset.value.toDp() }
                 val settings by preferences.settingsFlow.collectAsState(initial = KeyboardSettings())
                 activeCode = settings.activeLanguageCode
                 MyApplicationTheme {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp + bottom)
                     ) {
                         val rules = fieldRules.value
                         GoatGlassKeyboard(
@@ -176,11 +181,45 @@ class GoatKeyboardService : InputMethodService(),
                             },
                             voiceStatus = voiceInput.status.value,
                             clipHistory = clipHistory,
+                            account = account,
+                            onManageAccount = {
+                                runCatching {
+                                    startActivity(accountSync.manageIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            },
                         )
                     }
                 }
             }
         }
+        input.viewTreeObserver.addOnGlobalLayoutListener { measureBottomInset(input) }
+        return input
+    }
+
+    /**
+     * Read straight from the window: the keyboard's own window does not reliably
+     * pass these on to Compose, which left the keys over the back button.
+     */
+    private fun measureBottomInset(view: View) {
+        val decor = window?.window?.decorView ?: return
+        val insets = decor.rootWindowInsets ?: return
+        var bar = if (Build.VERSION.SDK_INT >= 30) {
+            insets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.navigationBars() or WindowInsets.Type.tappableElement(),
+            ).bottom
+        } else {
+            @Suppress("DEPRECATION") insets.stableInsetBottom
+        }
+        if (bar == 0 && Build.VERSION.SDK_INT >= 35) {
+            val id = resources.getIdentifier("navigation_bar_frame_height", "dimen", "android")
+                .takeIf { it != 0 } ?: resources.getIdentifier("navigation_bar_height", "dimen", "android")
+            if (id != 0) bar = resources.getDimensionPixelSize(id)
+        }
+        // Only what really overlaps: older Android already places the keyboard above the bar.
+        val position = IntArray(2)
+        view.getLocationInWindow(position)
+        val overlap = (position[1] + view.height - (decor.height - bar)).coerceIn(0, bar)
+        if (bottomInset.value != overlap) bottomInset.value = overlap
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -202,6 +241,7 @@ class GoatKeyboardService : InputMethodService(),
             (kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         if (!restarting) fieldSession.value++
         clipHistory.capture()
+        serviceScope.launch { accountSync.syncIfStale() }
         refreshFromEditor()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,12 +16,26 @@ import java.security.MessageDigest
 
 enum class AccountStatus { CHECKING, NOT_INSTALLED, OUTDATED, SIGNED_OUT, NEEDS_APPROVAL, REVOKED, CONNECTED, OFF }
 
+/** What the account app lets this keyboard show about its owner. */
+class AccountProfile(
+    val name: String,
+    val handle: String,
+    val number: Long,
+    val phone: String,
+    val bio: String,
+    val createdAt: Long,
+    val avatar: ByteArray?,
+)
+
 data class AccountState(
     val status: AccountStatus = AccountStatus.CHECKING,
     val email: String = "",
     val lastBackupAt: Long = 0L,
     val error: String = "",
-)
+    val profile: AccountProfile? = null,
+) {
+    val signedIn: Boolean get() = status == AccountStatus.CONNECTED || status == AccountStatus.OFF
+}
 
 /**
  * Keeps themes, settings, personal words and snippets in the user's Goat account,
@@ -61,6 +76,7 @@ class AccountSync(private val context: Context) {
     private suspend fun syncLocked() {
         val last = store.getLong(LAST_AT, 0L)
         if (context.packageManager.resolveContentProvider(AUTHORITY, 0)?.packageName != ACCOUNT_PACKAGE) {
+            store.edit().remove(PROFILE).apply()
             shared.value = AccountState(AccountStatus.NOT_INSTALLED, lastBackupAt = last)
             return
         }
@@ -73,10 +89,16 @@ class AccountSync(private val context: Context) {
             else -> if (enabled) AccountStatus.CONNECTED else AccountStatus.OFF
         }
         val email = reply?.getString("email").orEmpty()
-        shared.value = AccountState(status, email, last)
+        val account = reply?.getString("account").orEmpty()
+        val signedIn = status == AccountStatus.CONNECTED || status == AccountStatus.OFF
+        // The last profile is shown at once, then refreshed.
+        val known = if (signedIn) cachedProfile(account) else null
+        if (!signedIn) store.edit().remove(PROFILE).apply()
+        shared.value = AccountState(status, email, last, profile = known)
+        if (!signedIn) return
+        fetchProfile(account)?.let { shared.value = shared.value.copy(profile = it) }
         if (status != AccountStatus.CONNECTED) return
 
-        val account = reply?.getString("account").orEmpty()
         if (store.getString(MERGED_ACCOUNT, null) != account) {
             checked(call(METHOD_LOAD)).getByteArray("data")?.let {
                 preferences.importRaw(JSONObject(it.decodeToString()).getJSONObject("settings"))
@@ -93,6 +115,39 @@ class AccountSync(private val context: Context) {
             shared.value = shared.value.copy(lastBackupAt = now)
         }
     }
+
+    private fun fetchProfile(account: String): AccountProfile? {
+        val reply = runCatching { call(METHOD_PROFILE) }.getOrNull()
+        if (reply?.getBoolean("ok") != true) return null
+        val person = AccountProfile(
+            name = reply.getString("display_name").orEmpty(),
+            handle = reply.getString("goat_handle").orEmpty(),
+            number = reply.getLong("user_number"),
+            phone = reply.getString("phone").orEmpty(),
+            bio = reply.getString("bio").orEmpty(),
+            createdAt = reply.getLong("created_at"),
+            avatar = reply.getByteArray("avatar"),
+        )
+        val json = JSONObject().put("account", account).put("name", person.name).put("handle", person.handle)
+            .put("number", person.number).put("phone", person.phone).put("bio", person.bio).put("created", person.createdAt)
+        person.avatar?.let { json.put("avatar", Base64.encodeToString(it, Base64.NO_WRAP)) }
+        store.edit().putString(PROFILE, json.toString()).apply()
+        return person
+    }
+
+    private fun cachedProfile(account: String): AccountProfile? = runCatching {
+        val json = JSONObject(store.getString(PROFILE, null) ?: return null)
+        if (json.getString("account") != account) return null
+        AccountProfile(
+            name = json.getString("name"),
+            handle = json.getString("handle"),
+            number = json.getLong("number"),
+            phone = json.getString("phone"),
+            bio = json.getString("bio"),
+            createdAt = json.getLong("created"),
+            avatar = json.optString("avatar").takeIf { it.isNotEmpty() }?.let { Base64.decode(it, Base64.NO_WRAP) },
+        )
+    }.getOrNull()
 
     private fun call(method: String, extras: Bundle? = null): Bundle? =
         context.contentResolver.call(Uri.parse("content://$AUTHORITY"), method, null, extras)
@@ -115,6 +170,8 @@ class AccountSync(private val context: Context) {
         const val METHOD_STATUS = "backup_status"
         const val METHOD_SAVE = "backup_save"
         const val METHOD_LOAD = "backup_load"
+        const val METHOD_PROFILE = "backup_profile"
+        const val PROFILE = "profile"
         const val ENABLED = "enabled"
         const val MERGED_ACCOUNT = "merged_account"
         const val LAST_HASH = "last_hash"

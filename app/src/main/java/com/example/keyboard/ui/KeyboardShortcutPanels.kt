@@ -83,6 +83,7 @@ import com.example.ui.theme.ObsidianDeep
 import kotlin.math.roundToInt
 
 enum class KeyboardPanel {
+    ACCOUNT,
     NONE,
     SHORTCUTS,
     RESIZE,

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.AccountState
 import com.example.keyboard.SuggestionCandidate
 
 /**
@@ -47,10 +48,10 @@ fun GoatToolbar(
     status: String,
     ink: Color,
     accent: Color,
-    languageBadge: String,
+    account: AccountState?,
+    onAccount: () -> Unit,
     onMenu: () -> Unit,
     onPick: (String) -> Unit,
-    onLanguage: () -> Unit,
     onClipboard: () -> Unit,
     onCursor: () -> Unit,
     onTheme: () -> Unit,
@@ -61,6 +62,19 @@ fun GoatToolbar(
         modifier = Modifier.fillMaxWidth().height(42.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (account != null && account.signedIn) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onAccount)
+                    .semantics { contentDescription = "Goat Account" }
+                    .testTag("toolbar_account_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                AccountPicture(account, 28.dp, accent)
+            }
+        }
         ToolButton(Icons.Default.GridView, "Keyboard shortcuts", ink, "toolbar_shortcuts_button", onMenu)
         when {
             status.isNotEmpty() -> Text(
@@ -103,16 +117,6 @@ fun GoatToolbar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(accent.copy(alpha = 0.16f))
-                        .clickable(onClick = onLanguage)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("toolbar_lang_pill"),
-                ) {
-                    Text(languageBadge, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.Bold)
-                }
                 ToolButton(Icons.Default.ContentPaste, "Clipboard", ink, "toolbar_clipboard_button", onClipboard)
                 ToolButton(Icons.Default.OpenWith, "Cursor", ink, "toolbar_cursor_button", onCursor)
                 ToolButton(Icons.Default.Palette, "Quick themes", ink, "toolbar_theme_button", onTheme)

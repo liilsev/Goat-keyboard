@@ -55,6 +55,7 @@ import com.example.data.RgbEffect
 import com.example.haptics.HapticEngine
 import com.example.ime.ImeActivationState
 import com.example.ime.ImeStatusHelper
+import com.example.keyboard.ui.AccountDetails
 import com.example.keyboard.ui.GoatGlassKeyboard
 import com.example.ui.theme.CrystalWhite
 import com.example.ui.theme.EmeraldFrost
@@ -175,7 +176,7 @@ private fun AccountCard(account: AccountSync, settings: KeyboardSettings) {
                 OutlinedButton(onClick = ::manage) { Text("Manage account") }
             }
             AccountStatus.CONNECTED, AccountStatus.OFF -> {
-                Text(state.email, style = MaterialTheme.typography.titleMedium, color = CrystalWhite)
+                AccountDetails(state, settings.tint.accent, CrystalWhite)
                 if (state.lastBackupAt > 0L) {
                     Hint("Backed up ${DateUtils.getRelativeTimeSpanString(state.lastBackupAt)}")
                 }
