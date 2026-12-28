@@ -92,6 +92,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.example.R
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
+import com.example.keyboard.SwipePoint
+import com.example.keyboard.SwipeMatcher
+import com.example.keyboard.ScriptGroup
+import com.example.keyboard.Lexicons
+import com.example.keyboard.EmojiSearch
+import com.example.keyboard.Arabizi
+import com.example.data.ClipHistory
 import com.example.data.GlassBackdrop
 import com.example.data.GlassStyle
 import com.example.data.GlassTint
@@ -139,8 +150,21 @@ fun GoatGlassKeyboard(
     onHideKeyboard: (() -> Unit)? = null,
     /** From the text box: whether a sentence starts at the cursor. Null when there is no text box. */
     sentenceStart: Boolean? = null,
-    textVersion: Int = 0
+    textVersion: Int = 0,
+    /** A new number each time a text box is entered; number boxes open the number pad. */
+    fieldSession: Int = 0,
+    numericField: Boolean = false,
+    onSwipeWord: ((String) -> Unit)? = null,
+    onCursorMove: ((Int) -> Unit)? = null,
+    onVoice: (() -> Unit)? = null,
+    voiceStatus: String = "",
+    clipHistory: ClipHistory? = null
 ) {
+    val context = LocalContext.current
+    val registry = remember { KeyRegistry() }
+    var emojiQuery by remember { mutableStateOf<String?>(null) }
+    var swipeChoices by remember { mutableStateOf<List<String>>(emptyList()) }
+    val scope = rememberCoroutineScope()
     val view = LocalView.current
     val activeLang = remember(settings.activeLanguageCode) {
         LanguageRegistry.getByCode(settings.activeLanguageCode)
@@ -190,14 +214,20 @@ fun GoatGlassKeyboard(
         LayoutMode.EMOJI -> alphaLayout
     }
     val isShifted = mode == LayoutMode.ALPHA && alphaLayout.hasShiftCase && shiftState != ShiftState.OFF
-    val personalSet = remember(settings.personalDictionary) { settings.personalDictionary.toSet() }
+    val personalSet = remember(settings.personalDictionary, settings.arabizi, activeLang.scriptGroup) {
+        val own = settings.personalDictionary.toSet()
+        if (settings.arabizi && activeLang.scriptGroup == ScriptGroup.LATIN) own + Arabizi.words else own
+    }
+    Lexicons.init(context)
+    val lexiconVersion = Lexicons.version.value
     val autoResult = remember(
         activeLang.code,
         currentToken,
         previousWord,
         personalSet,
         settings.autoCorrectEnabled,
-        settings.predictionsEnabled
+        settings.predictionsEnabled,
+        lexiconVersion
     ) {
         AutoCorrectEngine.analyze(
             language = activeLang,
@@ -208,7 +238,17 @@ fun GoatGlassKeyboard(
             predictionsEnabled = settings.predictionsEnabled
         )
     }
-    val suggestions = autoResult.candidates
+    // Words offered after a swipe stay until something else is typed.
+    val suggestions = if (swipeChoices.isNotEmpty() && currentToken == swipeChoices.first()) {
+        swipeChoices.drop(1).map { SuggestionCandidate(it) }
+    } else {
+        autoResult.candidates
+    }
+    LaunchedEffect(fieldSession) {
+        activePanel = if (numericField) KeyboardPanel.NUMPAD else KeyboardPanel.NONE
+        mode = LayoutMode.ALPHA
+        emojiQuery = null
+    }
 
     val cycleLanguage: () -> Unit = {
         val idx = enabledLangs.indexOfFirst { it.code == activeLang.code }
@@ -218,11 +258,64 @@ fun GoatGlassKeyboard(
         mode = LayoutMode.ALPHA
     }
 
-    val commitChar: (String) -> Unit = { ch ->
+    val commitChar: (String) -> Unit = commit@{ ch ->
+        val query = emojiQuery
+        if (query != null) {
+            emojiQuery = query + ch.lowercase()
+            return@commit
+        }
+        swipeChoices = emptyList()
         onCommitText(ch)
         if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
         if (settings.autoCapitalize && (ch == ". " || ch == "!" || ch == "?")) {
             if (alphaLayout.hasShiftCase) shiftState = ShiftState.ONCE
+        }
+    }
+
+    val erase: () -> Unit = {
+        val query = emojiQuery
+        if (query != null) emojiQuery = query.dropLast(1) else {
+            swipeChoices = emptyList()
+            onBackspace()
+        }
+    }
+    val pickEmoji: (String) -> Unit = { emoji ->
+        hapticEngine.perform(KeyFeedbackType.KEY_TAP, settings, view)
+        EmojiSearch.used(context, emoji)
+        onCommitText(emoji)
+    }
+
+    // ─── SWIPE TYPING ───────────────────────────────────────
+    val lexicon = Lexicons.of(activeLang.code)
+    val swipeOn = onSwipeWord != null && settings.swipeTyping && settings.predictionsEnabled &&
+        mode == LayoutMode.ALPHA && activePanel == KeyboardPanel.NONE && emojiQuery == null && lexicon != null
+    val letters = if (mode == LayoutMode.ALPHA) activeLayout.row1 + activeLayout.row2 + activeLayout.row3 else emptyList()
+    val onPath: (List<Offset>) -> Unit = path@{ path ->
+        val dictionary = lexicon ?: return@path
+        val centers = HashMap<Char, SwipePoint>()
+        var keyWidth = 0f
+        letters.forEach { label ->
+            val rect = registry.local("c_$label") ?: return@forEach
+            if (label.length == 1) centers[label[0].lowercaseChar()] = SwipePoint(rect.center.x, rect.center.y)
+            keyWidth = rect.width
+        }
+        val points = path.map { SwipePoint(it.x, it.y) }
+        val capital = shiftState
+        scope.launch {
+            val found = withContext(Dispatchers.Default) { SwipeMatcher.match(points, centers, keyWidth, dictionary) }
+            if (found.isNotEmpty()) {
+                val words = found.map { word ->
+                    when (capital) {
+                        ShiftState.LOCKED -> word.uppercase()
+                        ShiftState.ONCE -> word.replaceFirstChar { it.uppercase() }
+                        ShiftState.OFF -> word
+                    }
+                }
+                swipeChoices = words
+                hapticEngine.perform(KeyFeedbackType.SPACE_ENTER, settings, view)
+                onSwipeWord?.invoke(words.first())
+                if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
+            }
         }
     }
 
@@ -231,33 +324,16 @@ fun GoatGlassKeyboard(
     val keyHeight = settings.keyHeightDp.dp
     val keyCorner = settings.keyCornerRadiusDp.dp
     val isLightMode = settings.glassStyle == GlassStyle.SIMPLE_LIGHT
-    val isSimpleDark = settings.glassStyle == GlassStyle.SIMPLE_DARK
+    val isSimpleDark = settings.glassStyle == GlassStyle.SIMPLE_DARK || settings.glassStyle == GlassStyle.MIDNIGHT
     val rgbActive = settings.gamingModeEnabled
-    val rgbReactiveOnly = rgbActive && settings.rgbEffect == RgbEffect.REACTIVE
+    val rgbReactiveOnly = false
 
-    val rgbPhase = if (rgbActive && settings.rgbEffect != RgbEffect.STATIC_NEON) {
-        val durationMs = (2800f / settings.rgbSpeed.coerceIn(0.4f, 2.5f)).toInt().coerceIn(850, 7000)
-        val infinite = rememberInfiniteTransition(label = "rgb_gaming")
-        val animated by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = durationMs, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "rgb_phase"
-        )
-        animated
-    } else {
-        0f
-    }
+    val rgbPhase = 0f
 
-    fun keyRgbColor(posX: Float): Color? = if (rgbActive) {
-        rgbColorAt(settings.rgbEffect, rgbPhase, posX, settings.tint)
-    } else null
+    fun keyRgbColor(@Suppress("UNUSED_PARAMETER") posX: Float): Color? = null
 
     val deckBorderBrush = when {
-        rgbActive -> Brush.horizontalGradient(
+        rgbActive && settings.rgbEffect == RgbEffect.STATIC_NEON -> Brush.horizontalGradient(
             colors = listOf(
                 rgbColorAt(settings.rgbEffect, rgbPhase, 0.0f, settings.tint).copy(alpha = 0.88f * settings.rgbGlow),
                 rgbColorAt(settings.rgbEffect, rgbPhase, 0.35f, settings.tint).copy(alpha = 0.92f * settings.rgbGlow),
@@ -326,7 +402,7 @@ fun GoatGlassKeyboard(
                     shape = deckShape
                 )
         ) {
-            if (showInternalBackdrop && !isLightMode && (!isSimpleDark || rgbActive)) {
+            if (showInternalBackdrop && !isLightMode && !isSimpleDark) {
                 // True GPU-accelerated frosted blur behind the clear glass deck.
                 GlassBackdropImage(
                     backdrop = settings.backdrop,
@@ -336,7 +412,7 @@ fun GoatGlassKeyboard(
                 )
             }
             // Deck base wash tuned for Simple Light, Simple Dark, RGB Glass Reflection, or Crystal Glass.
-            if (rgbActive) {
+            if (rgbActive && !isSimpleDark) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -359,7 +435,7 @@ fun GoatGlassKeyboard(
                                     listOf(Color(0xFFF1F5F9), Color(0xFFE5ECF4))
                                 )
                                 isSimpleDark -> Brush.verticalGradient(
-                                    listOf(Color(0xFF13151B), Color(0xFF101217))
+                                    listOf(Color(0xFF10131C), Color(0xFF07090F))
                                 )
                                 else -> Brush.verticalGradient(
                                     colors = listOf(
@@ -372,43 +448,69 @@ fun GoatGlassKeyboard(
                 )
             }
 
+            SwipeArea(
+                registry = registry,
+                enabled = swipeOn,
+                letterIds = { letters.map { "c_$it" } },
+                accent = settings.tint.accent,
+                onPath = onPath
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .rgbLighting(
+                        registry = registry,
+                        ids = {
+                            if (activePanel != KeyboardPanel.NONE || mode == LayoutMode.EMOJI) emptyList()
+                            else (activeLayout.numberRow.takeIf { settings.showNumberRow && mode == LayoutMode.ALPHA }.orEmpty())
+                                .map { "n_$it" } +
+                                (activeLayout.row1 + activeLayout.row2 + activeLayout.row3).map { "c_$it" } +
+                                listOf("shift", "back", "symbols", "globe", "space", "period", "enter")
+                        },
+                        enabled = rgbActive,
+                        effect = settings.rgbEffect,
+                        speed = settings.rgbSpeed,
+                        glow = settings.rgbGlow,
+                        cornerRadiusDp = settings.keyCornerRadiusDp,
+                        tint = settings.tint
+                    )
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing)
             ) {
-                // ─── SMART SUGGESTION & SHORTCUTS TOOLBAR ──────────
-                SuggestionToolbar(
-                    activeLang = activeLang,
-                    suggestions = suggestions,
-                    settings = settings,
-                    shortcutsOpen = activePanel == KeyboardPanel.SHORTCUTS,
-                    themeOpen = activePanel == KeyboardPanel.THEME,
-                    emojiActive = mode == LayoutMode.EMOJI && activePanel == KeyboardPanel.NONE,
-                    rgbAccent = keyRgbColor(0.5f),
-                    onToggleShortcuts = {
-                        hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
-                        activePanel = if (activePanel == KeyboardPanel.SHORTCUTS) KeyboardPanel.NONE else KeyboardPanel.SHORTCUTS
-                    },
-                    onPickSuggestion = { text ->
-                        hapticEngine.perform(KeyFeedbackType.KEY_TAP, settings, view)
-                        onCommitSuggestion(text)
-                    },
-                    onOpenTheme = {
-                        hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
-                        activePanel = if (activePanel == KeyboardPanel.THEME) KeyboardPanel.NONE else KeyboardPanel.THEME
-                    },
-                    onOpenEmoji = {
-                        hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
-                        activePanel = KeyboardPanel.NONE
-                        mode = if (mode == LayoutMode.EMOJI) LayoutMode.ALPHA else LayoutMode.EMOJI
-                    },
-                    onOpenLangPicker = {
-                        hapticEngine.perform(KeyFeedbackType.LANG_SWITCH, settings, view)
-                        activePanel = if (activePanel == KeyboardPanel.LANGUAGES) KeyboardPanel.NONE else KeyboardPanel.LANGUAGES
-                    }
-                )
+                val ink = keyboardKeyTextColor(settings.glassStyle)
+                fun open(panel: KeyboardPanel) {
+                    hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
+                    emojiQuery = null
+                    activePanel = if (activePanel == panel) KeyboardPanel.NONE else panel
+                }
+                val query = emojiQuery
+                if (query != null) {
+                    EmojiSearchBar(query, ink, settings.tint.accent, onEmoji = pickEmoji, onClose = { emojiQuery = null })
+                } else {
+                    GoatToolbar(
+                        suggestions = if (currentToken.isEmpty() && swipeChoices.isEmpty() && previousWord.isEmpty()) emptyList() else suggestions,
+                        status = voiceStatus,
+                        ink = ink,
+                        accent = settings.tint.accent,
+                        languageBadge = activeLang.shortBadge,
+                        onMenu = { open(KeyboardPanel.SHORTCUTS) },
+                        onPick = { text ->
+                            hapticEngine.perform(KeyFeedbackType.KEY_TAP, settings, view)
+                            swipeChoices = emptyList()
+                            onCommitSuggestion(text)
+                        },
+                        onLanguage = { open(KeyboardPanel.LANGUAGES) },
+                        onClipboard = { open(KeyboardPanel.CLIPBOARD) },
+                        onCursor = { open(KeyboardPanel.CURSOR) },
+                        onTheme = { open(KeyboardPanel.THEME) },
+                        onEmoji = {
+                            hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
+                            activePanel = KeyboardPanel.NONE
+                            mode = if (mode == LayoutMode.EMOJI) LayoutMode.ALPHA else LayoutMode.EMOJI
+                        },
+                        onVoice = onVoice
+                    )
+                }
 
                 // ─── INLINE QUICK LANGUAGE STRIP ───────────────────
                 AnimatedVisibility(
@@ -510,6 +612,19 @@ fun GoatGlassKeyboard(
                             onClose = { activePanel = KeyboardPanel.NONE }
                         )
                     }
+                    activePanel == KeyboardPanel.CLIPBOARD && clipHistory != null -> {
+                        ClipboardHistoryPanel(
+                            history = clipHistory,
+                            height = settings.keyHeightDp * 4.35f,
+                            ink = keyboardKeyTextColor(settings.glassStyle),
+                            accent = settings.tint.accent,
+                            onPaste = { text ->
+                                onCommitText(text)
+                                activePanel = KeyboardPanel.NONE
+                            },
+                            onClose = { activePanel = KeyboardPanel.NONE }
+                        )
+                    }
                     activePanel == KeyboardPanel.CLIPBOARD -> {
                         InlineClipboardPanel(
                             settings = settings,
@@ -545,21 +660,18 @@ fun GoatGlassKeyboard(
                         )
                     }
                     mode == LayoutMode.EMOJI -> {
-                        EmojiGlassPanel(
-                            activeCategoryIdx = activeEmojiCatIdx,
-                            settings = settings,
-                            onSelectCategory = {
-                                hapticEngine.perform(KeyFeedbackType.KEY_TAP, settings, view)
-                                activeEmojiCatIdx = it
-                            },
-                            onEmojiClick = { emoji ->
-                                hapticEngine.perform(KeyFeedbackType.KEY_TAP, settings, view)
-                                onCommitText(emoji)
-                            },
-                            onBackToAlpha = {
-                                hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
+                        EmojiPanel(
+                            category = activeEmojiCatIdx,
+                            height = settings.keyHeightDp * 4.35f,
+                            ink = keyboardKeyTextColor(settings.glassStyle),
+                            accent = settings.tint.accent,
+                            onCategory = { activeEmojiCatIdx = it },
+                            onEmoji = pickEmoji,
+                            onSearch = {
+                                emojiQuery = ""
                                 mode = LayoutMode.ALPHA
                             },
+                            onLetters = { mode = LayoutMode.ALPHA },
                             onBackspace = {
                                 hapticEngine.perform(KeyFeedbackType.DELETE_TAP, settings, view)
                                 onBackspace()
@@ -585,7 +697,7 @@ fun GoatGlassKeyboard(
                                     isSubtle = true,
                                     rgbColor = keyRgbColor(px),
                                     rgbReactiveOnly = rgbReactiveOnly,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).trackKey(registry, "n_$num"),
                                     onTap = { commitChar(it) }
                                 )
                             }
@@ -611,7 +723,7 @@ fun GoatGlassKeyboard(
                                 hapticEngine = hapticEngine,
                                 rgbColor = keyRgbColor(px),
                                 rgbReactiveOnly = rgbReactiveOnly,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).trackKey(registry, "c_${activeLayout.row1.getOrElse(idx) { ch }}"),
                                 onTap = { commitChar(it) }
                             )
                         }
@@ -638,7 +750,7 @@ fun GoatGlassKeyboard(
                                 hapticEngine = hapticEngine,
                                 rgbColor = keyRgbColor(px),
                                 rgbReactiveOnly = rgbReactiveOnly,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).trackKey(registry, "c_${activeLayout.row2.getOrElse(idx) { ch }}"),
                                 onTap = { commitChar(it) }
                             )
                         }
@@ -664,7 +776,8 @@ fun GoatGlassKeyboard(
                                         rgbReactiveOnly = rgbReactiveOnly,
                                         modifier = Modifier
                                             .weight(1.38f)
-                                            .testTag("key_shift"),
+                                            .testTag("key_shift")
+                                            .trackKey(registry, "shift"),
                                         onClick = {
                                             hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
                                             shiftState = when (shiftState) {
@@ -722,7 +835,7 @@ fun GoatGlassKeyboard(
                                 hapticEngine = hapticEngine,
                                 rgbColor = keyRgbColor(px),
                                 rgbReactiveOnly = rgbReactiveOnly,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).trackKey(registry, "c_$baseCh"),
                                 onTap = { commitChar(it) }
                             )
                         }
@@ -736,8 +849,9 @@ fun GoatGlassKeyboard(
                             rgbReactiveOnly = rgbReactiveOnly,
                             modifier = Modifier
                                 .weight(1.38f)
-                                .testTag("key_backspace"),
-                            onBackspace = onBackspace
+                                .testTag("key_backspace")
+                                .trackKey(registry, "back"),
+                            onBackspace = erase
                         )
                     }
 
@@ -755,7 +869,8 @@ fun GoatGlassKeyboard(
                             rgbReactiveOnly = rgbReactiveOnly,
                             modifier = Modifier
                                 .weight(1.25f)
-                                .testTag("key_symbols_toggle"),
+                                .testTag("key_symbols_toggle")
+                                .trackKey(registry, "symbols"),
                             onClick = {
                                 hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
                                 mode = if (mode == LayoutMode.ALPHA) LayoutMode.SYMBOLS_1 else LayoutMode.ALPHA
@@ -772,7 +887,8 @@ fun GoatGlassKeyboard(
                             rgbReactiveOnly = rgbReactiveOnly,
                             modifier = Modifier
                                 .weight(1.0f)
-                                .testTag("key_globe"),
+                                .testTag("key_globe")
+                                .trackKey(registry, "globe"),
                             onClick = cycleLanguage
                         )
 
@@ -786,7 +902,9 @@ fun GoatGlassKeyboard(
                             rgbReactiveOnly = rgbReactiveOnly,
                             modifier = Modifier
                                 .weight(3.8f)
-                                .testTag("key_space"),
+                                .testTag("key_space")
+                                .trackKey(registry, "space"),
+                            onCursorMove = onCursorMove,
                             onTap = { commitChar(" ") },
                             onSwipeDirection = { dir ->
                                 if (settings.spaceSwipeLangSwitch && enabledLangs.size > 1) {
@@ -808,7 +926,7 @@ fun GoatGlassKeyboard(
                             hapticEngine = hapticEngine,
                             rgbColor = keyRgbColor(0.80f),
                             rgbReactiveOnly = rgbReactiveOnly,
-                            modifier = Modifier.weight(0.95f),
+                            modifier = Modifier.weight(0.95f).trackKey(registry, "period"),
                             onTap = { commitChar(it) }
                         )
 
@@ -823,7 +941,8 @@ fun GoatGlassKeyboard(
                             rgbReactiveOnly = rgbReactiveOnly,
                             modifier = Modifier
                                 .weight(1.38f)
-                                .testTag("key_enter"),
+                                .testTag("key_enter")
+                                .trackKey(registry, "enter"),
                             onClick = {
                                 hapticEngine.perform(KeyFeedbackType.SPACE_ENTER, settings, view)
                                 onEnter()
@@ -834,6 +953,7 @@ fun GoatGlassKeyboard(
                         )
                     }
                 }
+            }
             }
             }
             }
@@ -890,178 +1010,6 @@ private fun OneHandedSideRail(
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Default.SwapHoriz, contentDescription = "Switch side", tint = settings.tint.accent, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-@Composable
-private fun SuggestionToolbar(
-    activeLang: LanguageDef,
-    suggestions: List<SuggestionCandidate>,
-    settings: KeyboardSettings,
-    shortcutsOpen: Boolean,
-    themeOpen: Boolean,
-    emojiActive: Boolean,
-    rgbAccent: Color? = null,
-    onToggleShortcuts: () -> Unit,
-    onPickSuggestion: (String) -> Unit,
-    onOpenTheme: () -> Unit,
-    onOpenEmoji: () -> Unit,
-    onOpenLangPicker: () -> Unit
-) {
-    val isLight = settings.glassStyle == GlassStyle.SIMPLE_LIGHT
-    val ink = keyboardKeyTextColor(settings.glassStyle)
-    val accent = rgbAccent ?: settings.tint.accent
-    val pillBg = if (isLight) Color(0xFF0F172A).copy(alpha = 0.06f) else Color.White.copy(alpha = 0.09f)
-    val pillBorder = if (isLight) Color(0xFFCBD5E1) else Color.White.copy(alpha = 0.14f)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(40.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        // Shortcuts / Tools Grid button
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (shortcutsOpen) accent.copy(alpha = 0.28f) else pillBg)
-                .border(0.8.dp, if (shortcutsOpen) accent else pillBorder, RoundedCornerShape(12.dp))
-                .clickable(onClick = onToggleShortcuts)
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-                .semantics { contentDescription = "Keyboard shortcuts" }
-                .testTag("toolbar_shortcuts_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.GridView,
-                contentDescription = null,
-                tint = if (shortcutsOpen) accent else ink.copy(alpha = 0.90f),
-                modifier = Modifier.size(18.dp)
-            )
-        }
-
-        // Active language pill button
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(accent.copy(alpha = 0.16f))
-                .border(0.8.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                .clickable(onClick = onOpenLangPicker)
-                .padding(horizontal = 9.dp, vertical = 6.dp)
-                .testTag("toolbar_lang_pill"),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = activeLang.shortBadge,
-                style = MaterialTheme.typography.labelMedium,
-                color = accent,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        // Glowing RGB live badge when Gaming Mode is active
-        if (settings.gamingModeEnabled) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.22f))
-                    .border(1.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenTheme)
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                    .testTag("toolbar_rgb_badge"),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "RGB",
-                    fontSize = 10.sp,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        // Scrollable smart suggestions, next-word predictions & auto-correct candidate
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            suggestions.forEach { item ->
-                val isAuto = item.isAutoCorrect
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (isAuto) accent.copy(alpha = 0.22f)
-                            else if (isLight) Color.White.copy(alpha = 0.80f)
-                            else Color.White.copy(alpha = 0.08f)
-                        )
-                        .then(
-                            if (isAuto) {
-                                Modifier.border(
-                                    0.9.dp,
-                                    accent.copy(alpha = 0.78f),
-                                    RoundedCornerShape(10.dp)
-                                )
-                            } else Modifier
-                        )
-                        .clickable { onPickSuggestion(item.text) }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = item.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isAuto) accent else ink,
-                        fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        // Quick Theme shortcut button
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (themeOpen) accent.copy(alpha = 0.28f) else pillBg)
-                .clickable(onClick = onOpenTheme)
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-                .semantics { contentDescription = "Quick themes" }
-                .testTag("toolbar_theme_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Palette,
-                contentDescription = null,
-                tint = if (themeOpen) accent else ink.copy(alpha = 0.85f),
-                modifier = Modifier.size(17.dp)
-            )
-        }
-
-        // Emoji button
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (emojiActive) accent.copy(alpha = 0.28f) else pillBg)
-                .clickable(onClick = onOpenEmoji)
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-                .semantics { contentDescription = "Emoji" }
-                .testTag("toolbar_emoji_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.EmojiEmotions,
-                contentDescription = null,
-                tint = if (emojiActive) accent else ink.copy(alpha = 0.85f),
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }
@@ -1571,6 +1519,7 @@ private fun GlassSpacebarKey(
     modifier: Modifier = Modifier,
     rgbColor: Color? = null,
     rgbReactiveOnly: Boolean = false,
+    onCursorMove: ((Int) -> Unit)? = null,
     onTap: () -> Unit,
     onSwipeDirection: (Int) -> Unit
 ) {
@@ -1583,6 +1532,7 @@ private fun GlassSpacebarKey(
     )
     val currentTap by rememberUpdatedState(onTap)
     val currentSwipe by rememberUpdatedState(onSwipeDirection)
+    val currentCursor by rememberUpdatedState(onCursorMove)
     val currentSettings by rememberUpdatedState(settings)
     val ink = if (rgbColor != null && (!rgbReactiveOnly || pressed)) {
         rgbLegendColor(
@@ -1619,18 +1569,33 @@ private fun GlassSpacebarKey(
                     var totalDx = 0f
                     var lastX = down.position.x
                     var cancelled = false
+                    // A quick flick changes language; holding first turns the bar into a cursor slider.
+                    var moved = 0f
+                    var slid = false
+                    val step = 12.dp.toPx()
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id }
                         if (change == null || !change.pressed) break
-                        totalDx += change.position.x - lastX
+                        val dx = change.position.x - lastX
+                        totalDx += dx
                         lastX = change.position.x
+                        if (currentCursor != null && change.uptimeMillis - down.uptimeMillis > 250) {
+                            moved += dx
+                            while (abs(moved) >= step) {
+                                val direction = if (moved > 0f) 1 else -1
+                                moved -= direction * step
+                                slid = true
+                                currentCursor?.invoke(direction)
+                                hapticEngine.perform(KeyFeedbackType.KEY_TAP, currentSettings, view)
+                            }
+                        }
                         if (change.isConsumed) {
                             cancelled = true
                         }
                     }
                     pressed = false
-                    if (!cancelled) {
+                    if (!cancelled && !slid) {
                         if (abs(totalDx) > 58f) {
                             currentSwipe(if (totalDx > 0f) 1 else -1)
                         } else {
@@ -1664,93 +1629,6 @@ private fun GlassSpacebarKey(
                 text = "›",
                 fontSize = 12.sp,
                 color = ink.copy(alpha = 0.52f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmojiGlassPanel(
-    activeCategoryIdx: Int,
-    settings: KeyboardSettings,
-    onSelectCategory: (Int) -> Unit,
-    onEmojiClick: (String) -> Unit,
-    onBackToAlpha: () -> Unit,
-    onBackspace: () -> Unit
-) {
-    val cat = EmojiData.categories[activeCategoryIdx.coerceIn(0, EmojiData.categories.lastIndex)]
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height((settings.keyHeightDp * 4.35f).dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 44.dp),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(cat.emojis) { emoji ->
-                Box(
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .clickable { onEmojiClick(emoji) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = emoji, fontSize = 23.sp)
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            GlassTextActionKey(
-                text = "ABC",
-                settings = settings,
-                height = 42.dp,
-                cornerRadius = 12.dp,
-                modifier = Modifier.width(64.dp),
-                onClick = onBackToAlpha
-            )
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
-            ) {
-                EmojiData.categories.forEachIndexed { idx, category ->
-                    val selected = idx == activeCategoryIdx
-                    Box(
-                        modifier = Modifier
-                            .height(42.dp)
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (selected) settings.tint.accent.copy(alpha = 0.25f)
-                                else Color.White.copy(alpha = 0.06f)
-                            )
-                            .clickable { onSelectCategory(idx) }
-                            .semantics { contentDescription = category.label },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = category.icon, fontSize = 18.sp)
-                    }
-                }
-            }
-            GlassActionKey(
-                icon = Icons.AutoMirrored.Filled.Backspace,
-                contentDescription = stringResource(R.string.cd_backspace),
-                settings = settings,
-                height = 42.dp,
-                cornerRadius = 12.dp,
-                modifier = Modifier.width(56.dp),
-                onClick = onBackspace
             )
         }
     }

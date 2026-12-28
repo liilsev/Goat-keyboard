@@ -1,6 +1,8 @@
 package com.example.ime
 
+import android.content.ClipboardManager
 import android.content.Intent
+import android.text.InputType
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
@@ -28,6 +30,8 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.data.AccountSync
+import com.example.data.ClipHistory
 import com.example.data.KeyboardPreferencesRepository
 import com.example.data.KeyboardSettings
 import com.example.haptics.HapticEngine
@@ -36,6 +40,9 @@ import com.example.keyboard.FieldRules
 import com.example.keyboard.TypingRules
 import com.example.keyboard.InputComposer
 import com.example.keyboard.LanguageRegistry
+import com.example.keyboard.Arabizi
+import com.example.keyboard.Lexicons
+import com.example.keyboard.ScriptGroup
 import com.example.keyboard.ui.GoatGlassKeyboard
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +77,15 @@ class GoatKeyboardService : InputMethodService(),
     private val textVersion = mutableStateOf(0)
     private var lastSpaceMs: Long = 0L
     private var activeCode = "en_us"
+    private val fieldSession = mutableStateOf(0)
+    private val numericField = mutableStateOf(false)
+    private val passwordField = mutableStateOf(false)
+    /** The word just swiped: a following letter gets a space, backspace removes it whole. */
+    private var swipedWord: String? = null
+    private lateinit var clipHistory: ClipHistory
+    private lateinit var voiceInput: VoiceInput
+    private lateinit var accountSync: AccountSync
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { clipHistory.capture() }
 
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val viewModelStore: ViewModelStore get() = store
@@ -82,6 +98,12 @@ class GoatKeyboardService : InputMethodService(),
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         preferences = KeyboardPreferencesRepository(applicationContext)
         hapticEngine = HapticEngine(applicationContext)
+        Lexicons.init(applicationContext)
+        clipHistory = ClipHistory(applicationContext)
+        accountSync = AccountSync(applicationContext)
+        serviceScope.launch { accountSync.sync() }
+        voiceInput = VoiceInput(this) { spoken -> handleSwipeWord(spoken, spoken = true) }
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).addPrimaryClipChangedListener(clipListener)
     }
 
     override fun onCreateInputView(): View {
@@ -143,7 +165,17 @@ class GoatKeyboardService : InputMethodService(),
                                 startActivity(intent)
                             },
                             onEditAction = { action -> handleEditAction(action) },
-                            onHideKeyboard = { requestHideSelf(0) }
+                            onHideKeyboard = { requestHideSelf(0) },
+                            fieldSession = fieldSession.value,
+                            numericField = numericField.value,
+                            onSwipeWord = { word -> handleSwipeWord(word) },
+                            onCursorMove = { steps -> handleCursorMove(steps) },
+                            // Nothing is dictated into password boxes.
+                            onVoice = if (passwordField.value) null else {
+                                { voiceInput.toggle(settings.activeLanguageCode.replace('_', '-')) }
+                            },
+                            voiceStatus = voiceInput.status.value,
+                            clipHistory = clipHistory,
                         )
                     }
                 }
@@ -157,6 +189,19 @@ class GoatKeyboardService : InputMethodService(),
         currentToken.value = ""
         previousWord.value = ""
         lastAutoCorrection = null
+        swipedWord = null
+        val type = info?.inputType ?: 0
+        val kind = type and InputType.TYPE_MASK_CLASS
+        val variation = type and InputType.TYPE_MASK_VARIATION
+        numericField.value = kind == InputType.TYPE_CLASS_NUMBER ||
+            kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME
+        passwordField.value = (kind == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
+            (kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        if (!restarting) fieldSession.value++
+        clipHistory.capture()
         refreshFromEditor()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
@@ -193,12 +238,17 @@ class GoatKeyboardService : InputMethodService(),
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        voiceInput.stop()
+        // Picks up theme, word and snippet changes made from the keyboard itself.
+        serviceScope.launch { accountSync.syncIfStale() }
         super.onFinishInputView(finishingInput)
     }
 
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
+        voiceInput.stop()
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).removePrimaryClipChangedListener(clipListener)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -206,6 +256,16 @@ class GoatKeyboardService : InputMethodService(),
     private fun handleCommit(text: String, settings: KeyboardSettings) {
         val ic = currentInputConnection ?: return
         val lang = LanguageRegistry.getByCode(settings.activeLanguageCode)
+
+        val swiped = swipedWord
+        swipedWord = null
+        if (swiped != null && text.length == 1 && text[0].isLetter() &&
+            ic.getTextBeforeCursor(swiped.length, 0)?.toString() == swiped
+        ) {
+            ic.commitText(" ", 1)
+            previousWord.value = swiped
+            currentToken.value = ""
+        }
 
         if (lang.code == "ko" && text.length == 1 && InputComposer.isHangulJamo(text[0])) {
             val prev = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
@@ -249,7 +309,11 @@ class GoatKeyboardService : InputMethodService(),
                     language = lang,
                     currentToken = token,
                     previousWord = previousWord.value,
-                    personalWords = settings.personalDictionary.toSet(),
+                    personalWords = if (settings.arabizi && lang.scriptGroup == ScriptGroup.LATIN) {
+                        settings.personalDictionary.toSet() + Arabizi.words
+                    } else {
+                        settings.personalDictionary.toSet()
+                    },
                     autoCorrectEnabled = settings.autoCorrectEnabled,
                     predictionsEnabled = settings.predictionsEnabled
                 ).autoCorrectReplacement
@@ -289,6 +353,28 @@ class GoatKeyboardService : InputMethodService(),
         previousWord.value = suggestion
         currentToken.value = ""
         lastAutoCorrection = null
+        swipedWord = null
+    }
+
+    /** A whole word at once, from a swipe or from dictation. */
+    private fun handleSwipeWord(word: String, spoken: Boolean = false) {
+        val ic = currentInputConnection ?: return
+        val last = ic.getTextBeforeCursor(1, 0)?.lastOrNull()
+        val needsSpace = last != null && !last.isWhitespace() && last !in "([{\"'@#/-_"
+        ic.commitText(if (needsSpace) " $word" else word, 1)
+        lastAutoCorrection = null
+        swipedWord = word
+        if (!spoken) currentToken.value = word
+    }
+
+    private fun handleCursorMove(steps: Int) {
+        val ic = currentInputConnection ?: return
+        // At either end of the text an arrow key would jump to another box.
+        val room = if (steps < 0) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0)
+        if (room.isNullOrEmpty()) return
+        swipedWord = null
+        lastAutoCorrection = null
+        sendDownUpKeyEvents(if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
     private fun handleBackspace(settings: KeyboardSettings) {
@@ -298,6 +384,15 @@ class GoatKeyboardService : InputMethodService(),
         if (!ic.getSelectedText(0).isNullOrEmpty()) {
             lastAutoCorrection = null
             ic.commitText("", 1)
+            return
+        }
+
+        val swiped = swipedWord
+        swipedWord = null
+        if (swiped != null && ic.getTextBeforeCursor(swiped.length, 0)?.toString() == swiped) {
+            ic.deleteSurroundingText(swiped.length, 0)
+            currentToken.value = ""
+            lastAutoCorrection = null
             return
         }
 

@@ -40,20 +40,39 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
 
-      - name: Test the typing rules
+      - name: Test
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest --tests com.example.TypingRulesTest
+          ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest --tests com.example.TypingRulesTest --tests com.example.SmartTypingTest --tests com.example.ScreenshotTest
 
-      - name: Build debug APK
+      # The Goat key lets Goat Account link this keyboard without asking and lets
+      # new builds install over old ones. Without the secrets a throwaway key is used.
+      - name: Prepare the signing key
+        env:
+          GOAT_KEYSTORE_BASE64: ${{ secrets.GOAT_KEYSTORE_BASE64 }}
+          GOAT_KEYSTORE_PASSWORD: ${{ secrets.GOAT_KEYSTORE_PASSWORD }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+          if [ -n "$GOAT_KEYSTORE_BASE64" ] && [ -n "$GOAT_KEYSTORE_PASSWORD" ]; then
+            echo "$GOAT_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            password="$GOAT_KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No Goat key secrets, signing with a throwaway key"
+            password=throwaway-key
+            keytool -genkeypair -keystore "$RUNNER_TEMP/upload.jks" -storepass "$password" -keypass "$password" \
+              -alias upload -dname "CN=Goat Keyboard" -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          echo "::add-mask::$password"
+          echo "STORE_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: goat-keyboard-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: goat-keyboard-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14

@@ -1,0 +1,4 @@
+Word lists in app/src/main/assets/dict are derived from FrequencyWords by Hermit Dave
+(https://github.com/hermitdave/FrequencyWords), built from OpenSubtitles, and are
+licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+They were trimmed and, for English, extended with common contractions.

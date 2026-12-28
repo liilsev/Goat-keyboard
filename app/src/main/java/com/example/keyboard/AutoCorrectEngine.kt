@@ -24,7 +24,8 @@ object AutoCorrectEngine {
         previousWord: String,
         personalWords: Set<String>,
         autoCorrectEnabled: Boolean,
-        predictionsEnabled: Boolean
+        predictionsEnabled: Boolean,
+        lexicon: Lexicon? = Lexicons.of(language.code)
     ): AutoCorrectResult {
         val pack = LocalizedDictionary.packFor(language)
         val raw = currentToken.trim()
@@ -91,6 +92,10 @@ object AutoCorrectEngine {
             )
         }
 
+        if (lexicon != null) {
+            return fromLexicon(lexicon, raw, personalWords, isCapitalized, isAllCaps, autoCorrectEnabled)
+        }
+
         // 3) Exact known word -> offer smart completions
         if (vocabLowerSet.contains(lower)) {
             val completions = combinedVocab
@@ -139,6 +144,35 @@ object AutoCorrectEngine {
             candidates = list,
             autoCorrectReplacement = null
         )
+    }
+
+    /** Suggestions from a full word list, which is big enough to correct real typos. */
+    private fun fromLexicon(
+        lexicon: Lexicon,
+        raw: String,
+        personalWords: Set<String>,
+        capitalized: Boolean,
+        allCaps: Boolean,
+        autoCorrect: Boolean,
+    ): AutoCorrectResult {
+        val lower = raw.lowercase()
+        val mine = personalWords.filter { it.lowercase().startsWith(lower) && !it.equals(raw, ignoreCase = true) }
+        val known = lexicon.rankOf(lower) != null || personalWords.any { it.equals(raw, ignoreCase = true) }
+        val fixes = if (!known && raw.length in 2..24) lexicon.corrections(lower, 3) else emptyList()
+        // Only a common word replaces what was typed, and never something with digits or all capitals.
+        // A capitalised word may be a name, so it needs an even more common match.
+        val best = fixes.firstOrNull()
+        val replace = autoCorrect && best != null && raw.length >= 3 && !allCaps && raw.all { it.isLetter() || it == '\'' } &&
+            (lexicon.rankOf(best) ?: Int.MAX_VALUE) < if (capitalized) 2_000 else 15_000
+        val replacement = if (replace) applyCase(best!!, capitalized, allCaps) else null
+
+        val list = buildList {
+            if (replacement != null) add(SuggestionCandidate(replacement, isAutoCorrect = true))
+            add(SuggestionCandidate(raw))
+            mine.take(2).forEach { add(SuggestionCandidate(it)) }
+            (lexicon.completions(lower, 3) + fixes).forEach { add(SuggestionCandidate(applyCase(it, capitalized, allCaps))) }
+        }.distinctBy { it.text }.take(5)
+        return AutoCorrectResult(list, replacement)
     }
 
     private fun applyCase(word: String, capitalized: Boolean, allCaps: Boolean): String = when {

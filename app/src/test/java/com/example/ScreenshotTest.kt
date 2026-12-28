@@ -1,0 +1,85 @@
+package com.example
+
+import android.graphics.Bitmap
+import android.util.Base64
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.example.data.AccountSync
+import com.example.data.KeyboardSettings
+import com.example.data.RgbEffect
+import com.example.haptics.HapticEngine
+import com.example.ime.ImeActivationState
+import com.example.keyboard.ui.GoatGlassKeyboard
+import com.example.ui.screens.HomeScreen
+import com.example.ui.theme.MyApplicationTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+
+/** Draws the keyboard and the home screen and prints them into the build log for review. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w400dp-h860dp-mdpi")
+class ScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun print(name: String) {
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        Base64.encodeToString(bytes, Base64.NO_WRAP).chunked(4000).forEach { println("SHOT $name $it") }
+    }
+
+    private fun keyboard(name: String, settings: KeyboardSettings) {
+        val haptics = HapticEngine(RuntimeEnvironment.getApplication())
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MyApplicationTheme {
+                Box(Modifier.background(Color.Black)) {
+                    GoatGlassKeyboard(
+                        settings = settings,
+                        hapticEngine = haptics,
+                        currentToken = "",
+                        onCommitText = {},
+                        onCommitSuggestion = {},
+                        onBackspace = {},
+                        onEnter = {},
+                        onSwitchLanguage = {},
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(600)
+        print(name)
+    }
+
+    @Test
+    fun plainKeyboard() = keyboard("keyboard", KeyboardSettings())
+
+    @Test
+    fun litKeyboard() = keyboard("rgb", KeyboardSettings(gamingModeEnabled = true, rgbEffect = RgbEffect.WAVE))
+
+    @Test
+    fun home() {
+        val account = AccountSync(RuntimeEnvironment.getApplication())
+        compose.setContent {
+            MyApplicationTheme {
+                Box(Modifier.background(Color(0xFF0B0F1A))) {
+                    HomeScreen(KeyboardSettings(), ImeActivationState.DISABLED, account, {}, {})
+                }
+            }
+        }
+        print("home")
+    }
+}

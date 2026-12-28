@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class StudioTab {
+    HOME,
     STUDIO,
     GLASS,
     LANGUAGES
@@ -43,7 +44,7 @@ class KeyboardStudioViewModel(application: Application) : AndroidViewModel(appli
         initialValue = KeyboardSettings()
     )
 
-    private val _selectedTab = MutableStateFlow(StudioTab.STUDIO)
+    private val _selectedTab = MutableStateFlow(StudioTab.HOME)
     val selectedTab: StateFlow<StudioTab> = _selectedTab.asStateFlow()
 
     private val _playgroundText = MutableStateFlow("Try typing 'teh' or 'espanol' + Space ✨")
@@ -145,6 +146,14 @@ class KeyboardStudioViewModel(application: Application) : AndroidViewModel(appli
         _lastAutoCorrection.value = null
         _playgroundText.value = current + text
         _currentToken.value = (_currentToken.value + text).takeLast(24)
+    }
+
+    fun swipeWord(word: String) {
+        val current = _playgroundText.value
+        val spacer = if (current.isEmpty() || current.last().isWhitespace()) "" else " "
+        _playgroundText.value = current + spacer + word
+        _currentToken.value = word
+        _lastAutoCorrection.value = null
     }
 
     fun commitSuggestion(suggestion: String) {

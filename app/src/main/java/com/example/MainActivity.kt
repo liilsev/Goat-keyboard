@@ -3,8 +3,10 @@ package com.example
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -56,6 +60,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.AccountSync
 import com.example.data.HapticProfile
 import com.example.data.KeyboardSettings
 import com.example.haptics.KeyFeedbackType
@@ -63,6 +68,7 @@ import com.example.keyboard.ui.GlassBackdropImage
 import com.example.ui.KeyboardStudioViewModel
 import com.example.ui.StudioTab
 import com.example.ui.screens.GlassTuningScreen
+import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LanguagesScreen
 import com.example.ui.screens.StudioPlaygroundScreen
 import com.example.ui.theme.CrystalWhite
@@ -78,6 +84,24 @@ class MainActivity : ComponentActivity() {
                 GoatKeyboardApp()
             }
         }
+        askMicrophone(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        askMicrophone(intent)
+    }
+
+    /** The keyboard cannot show a permission question itself, so it sends people here. */
+    private fun askMicrophone(intent: Intent?) {
+        if (intent?.getBooleanExtra(ASK_MICROPHONE, false) == true) {
+            intent.removeExtra(ASK_MICROPHONE)
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+        }
+    }
+
+    companion object {
+        const val ASK_MICROPHONE = "ask_microphone"
     }
 }
 
@@ -98,6 +122,8 @@ private fun GoatKeyboardApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val account = androidx.compose.runtime.remember { AccountSync(context.applicationContext) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Refresh IME activation status whenever returning from Android Keyboard Settings.
     DisposableEffect(lifecycleOwner) {
@@ -105,29 +131,41 @@ private fun GoatKeyboardApp(
             if (event == Lifecycle.Event.ON_RESUME) {
                 vm.refreshImeStatus()
             }
+            // Links on opening the app, and backs up changes on leaving it.
+            if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_STOP) {
+                scope.launch { account.sync() }
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (selectedTab != StudioTab.STUDIO) {
+    if (selectedTab != StudioTab.HOME) {
         BackHandler {
-            vm.selectTab(StudioTab.STUDIO)
+            vm.selectTab(StudioTab.HOME)
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Shared full-bleed atmospheric wallpaper behind the entire app
-        GlassBackdropImage(
-            backdrop = if (settings.backdrop == com.example.data.GlassBackdrop.SIMPLE_SNOW) {
-                com.example.data.GlassBackdrop.PURE_CLEAR
-            } else {
-                settings.backdrop
-            },
-            blurRadiusDp = if (selectedTab == StudioTab.STUDIO) 0f else 18f,
-            scrimAlpha = if (selectedTab == StudioTab.STUDIO) 0.16f else 0.42f,
-            modifier = Modifier.fillMaxSize()
-        )
+        // Home has its own plain background; the other screens keep the wallpaper.
+        if (selectedTab != StudioTab.HOME) {
+            GlassBackdropImage(
+                backdrop = if (settings.backdrop == com.example.data.GlassBackdrop.SIMPLE_SNOW) {
+                    com.example.data.GlassBackdrop.PURE_CLEAR
+                } else {
+                    settings.backdrop
+                },
+                blurRadiusDp = if (selectedTab == StudioTab.STUDIO) 0f else 18f,
+                scrimAlpha = if (selectedTab == StudioTab.STUDIO) 0.16f else 0.42f,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF121828), Color(0xFF07090F))))
+            )
+        }
 
         Scaffold(
             containerColor = Color.Transparent,
@@ -156,6 +194,14 @@ private fun GoatKeyboardApp(
                         .widthIn(max = 680.dp)
                 ) {
                     when (selectedTab) {
+                        StudioTab.HOME -> HomeScreen(
+                            settings = settings,
+                            imeStatus = imeStatus,
+                            account = account,
+                            onUpdateSettings = vm::updateSettingsTransform,
+                            onOpenThemes = { vm.selectTab(StudioTab.GLASS) }
+                        )
+
                         StudioTab.STUDIO -> StudioPlaygroundScreen(
                             settings = settings,
                             playgroundText = playgroundText,
@@ -183,6 +229,7 @@ private fun GoatKeyboardApp(
                             onOpenGlassTab = { vm.selectTab(StudioTab.GLASS) },
                             onOpenLanguagesTab = { vm.selectTab(StudioTab.LANGUAGES) },
                             previousWord = previousWord,
+                            onSwipeWord = vm::swipeWord,
                             lastAutoCorrection = lastAutoCorrection,
                             onUpdateSettings = vm::updateSettingsTransform,
                             onEditAction = { action ->
@@ -303,6 +350,15 @@ private fun GlassBottomNavBar(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            NavPillItem(
+                label = "Home",
+                icon = if (selectedTab == StudioTab.HOME) Icons.Filled.Home else Icons.Outlined.Home,
+                selected = selectedTab == StudioTab.HOME,
+                accent = settings.tint.accent,
+                testTag = "nav_home",
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectTab(StudioTab.HOME) }
+            )
             NavPillItem(
                 label = stringResource(R.string.studio_tab_playground),
                 icon = if (selectedTab == StudioTab.STUDIO) Icons.Filled.Keyboard else Icons.Outlined.Keyboard,

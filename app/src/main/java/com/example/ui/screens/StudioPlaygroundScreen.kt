@@ -98,6 +98,7 @@ fun StudioPlaygroundScreen(
     onOpenLanguagesTab: () -> Unit,
     modifier: Modifier = Modifier,
     previousWord: String = "",
+    onSwipeWord: ((String) -> Unit)? = null,
     lastAutoCorrection: Pair<String, String>? = null,
     onUpdateSettings: (((KeyboardSettings) -> KeyboardSettings) -> Unit)? = null,
     onEditAction: ((String) -> Unit)? = null
@@ -421,6 +422,7 @@ fun StudioPlaygroundScreen(
 
         // ─── LIVE CLEAR GLASS & BLUR KEYBOARD ──────────────────
         GoatGlassKeyboard(
+            onSwipeWord = onSwipeWord,
             settings = settings,
             hapticEngine = hapticEngine,
             currentToken = currentToken,

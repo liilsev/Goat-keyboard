@@ -1,5 +1,7 @@
 package com.example.data
 
+import org.json.JSONObject
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
@@ -30,6 +32,7 @@ enum class GlassStyle(
     val subtitle: String,
     val isLightText: Boolean = true
 ) {
+    MIDNIGHT("midnight", "Goat Pro", "Solid matte keys, made for RGB"),
     CRYSTAL("crystal", "Clear Crystal", "Ultra-clear specular glass"),
     FROSTED("frosted", "Frosted Blur", "Soft matte translucent blur"),
     SIMPLE_DARK("simple_dark", "Simple Dark", "Clean flat minimal dark"),
@@ -40,7 +43,7 @@ enum class GlassStyle(
     PRISM_IRIDESCENT("prism_iridescent", "Prism Edge", "Rainbow optical refraction");
 
     companion object {
-        fun fromId(id: String?): GlassStyle = entries.firstOrNull { it.id == id } ?: CRYSTAL
+        fun fromId(id: String?): GlassStyle = entries.firstOrNull { it.id == id } ?: MIDNIGHT
     }
 }
 
@@ -49,7 +52,12 @@ enum class RgbEffect(val id: String, val label: String, val subtitle: String) {
     BREATHING("breathing", "Breathing", "Pulsing full spectrum"),
     REACTIVE("reactive", "Reactive Hit", "Flash RGB on every tap"),
     CYBER_PULSE("cyber_pulse", "Cyber Pulse", "Cyan ↔ Magenta esports"),
-    STATIC_NEON("static_neon", "Static RGB", "Locked vibrant glow");
+    STATIC_NEON("static_neon", "Static RGB", "Locked vibrant glow"),
+    RIPPLE("ripple", "Ripple", "Rings spread from every key you hit"),
+    AURORA("aurora_flow", "Aurora Flow", "Slow green and violet curtains"),
+    SWIRL("swirl", "Spectrum Swirl", "Colours turning around the centre"),
+    RAIN("rain", "Neon Rain", "Drops falling down the columns"),
+    FIRE("fire", "Ember", "Flickering heat from the bottom row");
 
     companion object {
         fun fromId(id: String?): RgbEffect = entries.firstOrNull { it.id == id } ?: WAVE
@@ -220,6 +228,7 @@ data class ThemePreset(
 
 object ThemePresets {
     val all = listOf(
+        ThemePreset("goat_pro", "Goat Pro", "Matte keys made for RGB", GlassBackdrop.OBSIDIAN, GlassTint.GLACIER, GlassStyle.MIDNIGHT, 0.22f, 0f, 0.45f, 10f),
         ThemePreset("simple_dark", "Simple Dark", "Clean everyday matte dark", GlassBackdrop.SIMPLE_CHARCOAL, GlassTint.TITANIUM, GlassStyle.SIMPLE_DARK, 0.24f, 0f, 0.35f, 10f),
         ThemePreset("simple_light", "Simple Light", "Crisp clean daylight keys", GlassBackdrop.SIMPLE_SNOW, GlassTint.COBALT, GlassStyle.SIMPLE_LIGHT, 0.85f, 0f, 0.30f, 10f),
         ThemePreset("ios_clear", "Pure Crystal", "Ultra-clear aurora glass", GlassBackdrop.AURORA, GlassTint.CRYSTAL, GlassStyle.CRYSTAL, 0.11f, 22f, 0.78f, 13f),
@@ -234,7 +243,7 @@ object ThemePresets {
 data class KeyboardSettings(
     val backdrop: GlassBackdrop = GlassBackdrop.AURORA,
     val tint: GlassTint = GlassTint.GLACIER,
-    val glassStyle: GlassStyle = GlassStyle.CRYSTAL,
+    val glassStyle: GlassStyle = GlassStyle.MIDNIGHT,
     val glassOpacity: Float = 0.14f,
     val blurRadiusDp: Float = 20f,
     val borderGlow: Float = 0.72f,
@@ -262,7 +271,9 @@ data class KeyboardSettings(
     val personalDictionary: List<String> = listOf("GoatKey", "GOAT"),
     val quickSnippets: List<String> = DEFAULT_SNIPPETS,
     val enabledLanguageCodes: List<String> = DEFAULT_ENABLED_LANGUAGES,
-    val activeLanguageCode: String = "en_us"
+    val activeLanguageCode: String = "en_us",
+    val swipeTyping: Boolean = true,
+    val arabizi: Boolean = false
 ) {
     companion object {
         val DEFAULT_ENABLED_LANGUAGES = listOf(
@@ -313,6 +324,8 @@ class KeyboardPreferencesRepository(context: Context) {
         val QUICK_SNIPPETS = stringPreferencesKey("quick_snippets")
         val ENABLED_LANGUAGES = stringPreferencesKey("enabled_languages")
         val ACTIVE_LANGUAGE = stringPreferencesKey("active_language")
+        val SWIPE_TYPING = booleanPreferencesKey("swipe_typing")
+        val ARABIZI = booleanPreferencesKey("arabizi")
     }
 
     private fun readSettings(prefs: Preferences): KeyboardSettings {
@@ -368,11 +381,40 @@ class KeyboardPreferencesRepository(context: Context) {
             personalDictionary = personalList,
             quickSnippets = snippetsList,
             enabledLanguageCodes = enabledList,
-            activeLanguageCode = activeCode
+            activeLanguageCode = activeCode,
+            swipeTyping = prefs[Keys.SWIPE_TYPING] ?: true,
+            arabizi = prefs[Keys.ARABIZI] ?: false
         )
     }
 
     val settingsFlow: Flow<KeyboardSettings> = dataStore.data.map { readSettings(it) }
+
+    /** Every saved choice, for the account backup. */
+    suspend fun exportRaw(): JSONObject = JSONObject().also { json ->
+        dataStore.data.first().asMap().forEach { (key, value) -> json.put(key.name, value) }
+    }
+
+    /** Puts a backup back. Personal words and snippets are added to, never replaced. */
+    suspend fun importRaw(json: JSONObject) {
+        val mine = dataStore.data.map { readSettings(it) }.first()
+        dataStore.edit { prefs ->
+            json.keys().forEach { name ->
+                when (val value = json.get(name)) {
+                    is Boolean -> prefs[booleanPreferencesKey(name)] = value
+                    is String -> prefs[stringPreferencesKey(name)] = value
+                    // Every number we store is a float.
+                    is Number -> prefs[floatPreferencesKey(name)] = value.toFloat()
+                }
+            }
+        }
+        update { restored ->
+            val ownSnippets = mine.quickSnippets.takeIf { it != KeyboardSettings.DEFAULT_SNIPPETS }.orEmpty()
+            restored.copy(
+                personalDictionary = (restored.personalDictionary + mine.personalDictionary).distinct(),
+                quickSnippets = (restored.quickSnippets + ownSnippets).distinct(),
+            )
+        }
+    }
 
     suspend fun update(transform: (KeyboardSettings) -> KeyboardSettings) {
         dataStore.edit { prefs ->
@@ -415,6 +457,8 @@ class KeyboardPreferencesRepository(context: Context) {
             prefs[Keys.QUICK_SNIPPETS] = next.quickSnippets.distinct().joinToString("||")
             prefs[Keys.ENABLED_LANGUAGES] = safeEnabled.joinToString(",")
             prefs[Keys.ACTIVE_LANGUAGE] = safeActive
+            prefs[Keys.SWIPE_TYPING] = next.swipeTyping
+            prefs[Keys.ARABIZI] = next.arabizi
         }
     }
 }

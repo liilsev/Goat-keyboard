@@ -74,6 +74,7 @@ fun rgbColorAt(
             Color.hsv(hue, 0.92f, 1.0f)
         }
         RgbEffect.STATIC_NEON -> tint.accent
+        else -> Color.hsv(((x * 300f) + (p * 360f)) % 360f, 0.90f, 1.0f)
     }
 }
 
@@ -288,6 +289,15 @@ fun Modifier.clearGlassKeySurface(
                 Pair(Color(0xFF141926).copy(alpha = 0.52f), Color(0xFF090C14).copy(alpha = 0.66f))
             }
         }
+        glassStyle == GlassStyle.MIDNIGHT -> {
+            val (top, bottom) = when {
+                pressed -> tint.accent.copy(alpha = 0.55f) to tint.accent.copy(alpha = 0.38f)
+                isAccent -> tint.accent.copy(alpha = 0.92f) to tint.accent.copy(alpha = 0.70f)
+                isModifier -> Color(0xFF191D28) to Color(0xFF141822)
+                else -> Color(0xFF2B3142) to Color(0xFF222737)
+            }
+            Pair(top, bottom)
+        }
         glassStyle == GlassStyle.SIMPLE_DARK -> {
             val fill = when {
                 pressed && isAccent -> tint.accent.copy(alpha = 0.90f)
@@ -385,6 +395,9 @@ fun Modifier.clearGlassKeySurface(
         }
         rgbColor != null && rgbReactiveOnly -> Brush.linearGradient(
             listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))
+        )
+        glassStyle == GlassStyle.MIDNIGHT -> Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.13f), Color.Transparent, Color.Black.copy(alpha = 0.45f))
         )
         glassStyle == GlassStyle.SIMPLE_DARK -> Brush.linearGradient(
             listOf(
