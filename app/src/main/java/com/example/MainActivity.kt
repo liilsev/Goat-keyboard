@@ -3,7 +3,6 @@ package com.example
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import kotlinx.coroutines.launch
@@ -84,24 +83,6 @@ class MainActivity : ComponentActivity() {
                 GoatKeyboardApp()
             }
         }
-        askMicrophone(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        askMicrophone(intent)
-    }
-
-    /** The keyboard cannot show a permission question itself, so it sends people here. */
-    private fun askMicrophone(intent: Intent?) {
-        if (intent?.getBooleanExtra(ASK_MICROPHONE, false) == true) {
-            intent.removeExtra(ASK_MICROPHONE)
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-        }
-    }
-
-    companion object {
-        const val ASK_MICROPHONE = "ask_microphone"
     }
 }
 
