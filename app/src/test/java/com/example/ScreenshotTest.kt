@@ -11,12 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import com.example.data.AccountProfile
 import com.example.data.AccountState
 import com.example.data.AccountStatus
 import com.example.data.AccountSync
+import com.example.data.GlassStyle
 import com.example.data.KeyboardSettings
 import com.example.data.RgbEffect
 import com.example.haptics.HapticEngine
@@ -89,6 +91,9 @@ class ScreenshotTest {
     )
 
     @Test
+    fun glassKeyboard() = keyboard("glass", KeyboardSettings(glassStyle = GlassStyle.CRYSTAL))
+
+    @Test
     fun litKeyboard() = keyboard("rgb", KeyboardSettings(gamingModeEnabled = true, rgbEffect = RgbEffect.WAVE))
 
     @Test
@@ -123,6 +128,24 @@ class ScreenshotTest {
         }
         compose.waitForIdle()
         assertEquals("ala", typed.toString())
+
+        // One space, then a letter: the space must not come a second time.
+        typed.clear()
+        val space = compose.onNodeWithTag("key_space").fetchSemanticsNode().boundsInRoot.center
+        compose.onRoot().performTouchInput {
+            down(0, space)
+            up(0)
+            down(0, a)
+            up(0)
+            down(0, space)
+            down(1, l)
+            up(0)
+            up(1)
+            down(0, a)
+            up(0)
+        }
+        compose.waitForIdle()
+        assertEquals(" a la", typed.toString())
     }
 
     @Test

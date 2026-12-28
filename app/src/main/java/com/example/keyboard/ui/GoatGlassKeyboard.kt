@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -406,11 +407,12 @@ fun GoatGlassKeyboard(
                     .clip(deckShape)
                 .border(
                     width = when {
+                        attached -> 0.dp
                         rgbActive -> 1.5.dp
                         settings.glassStyle == GlassStyle.BORDERLESS -> 0.5.dp
                         else -> 1.dp
                     },
-                    brush = deckBorderBrush,
+                    brush = if (attached) SolidColor(Color.Transparent) else deckBorderBrush,
                     shape = deckShape
                 )
         ) {
@@ -462,6 +464,26 @@ fun GoatGlassKeyboard(
                 )
             }
 
+            if (bottomInset > 0.dp) {
+                // The colours fade out into a calm strip behind the system's buttons.
+                val floor = if (isLightMode) Color(0xFFE5ECF4) else Color(0xFF07090F)
+                Box(modifier = Modifier.matchParentSize()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(bottomInset + 28.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to floor.copy(alpha = 0f),
+                                    0.55f to floor.copy(alpha = if (seeThrough) 0.6f else 0.95f),
+                                    1f to floor.copy(alpha = if (seeThrough) 0.75f else 1f),
+                                )
+                            )
+                    )
+                }
+            }
+
             SwipeArea(
                 registry = registry,
                 touch = touch,
@@ -489,9 +511,9 @@ fun GoatGlassKeyboard(
                         cornerRadiusDp = settings.keyCornerRadiusDp,
                         tint = settings.tint
                     )
-                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    .padding(start = 6.dp, end = 6.dp, top = 8.dp)
                     // The user's extra lift and the system bar both stay on the keyboard's background.
-                    .padding(bottom = bottomInset + settings.bottomLiftDp.dp),
+                    .padding(bottom = maxOf(8.dp, bottomInset) + settings.bottomLiftDp.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing)
             ) {
                 val ink = keyboardKeyTextColor(settings.glassStyle)
@@ -1647,10 +1669,12 @@ private fun GlassSpacebarKey(
                     }
                     pressed = false
                     val typed = touch.pendingSpace !== tap
+                    // Lifted: nothing is left waiting, or the next key would type this space again.
+                    if (!typed) touch.pendingSpace = null
                     if (!cancelled && !slid && !typed) {
                         if (abs(totalDx) > 58f) {
                             currentSwipe(if (totalDx > 0f) 1 else -1)
-                        } else if (touch.pendingSpace === tap) {
+                        } else {
                             tap()
                         }
                     }
