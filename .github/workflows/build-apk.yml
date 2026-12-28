@@ -43,7 +43,12 @@ jobs:
       - name: Test
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest --tests com.example.TypingRulesTest --tests com.example.SmartTypingTest --tests com.example.ScreenshotTest
+          # Maven Central sometimes answers 429 for test-only downloads, so try again.
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest --tests com.example.TypingRulesTest --tests com.example.SmartTypingTest --tests com.example.ScreenshotTest && exit 0
+            sleep $((attempt * 45))
+          done
+          exit 1
 
       # The Goat key lets Goat Account link this keyboard without asking and lets
       # new builds install over old ones. Without the secrets a throwaway key is used.
