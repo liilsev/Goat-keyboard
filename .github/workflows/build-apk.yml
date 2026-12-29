@@ -45,7 +45,7 @@ jobs:
           chmod +x ./gradlew
           # Maven Central sometimes answers 429 for test-only downloads, so try again.
           for attempt in 1 2 3; do
-            ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest --tests com.example.TypingRulesTest --tests com.example.SmartTypingTest --tests com.example.TouchTest --tests com.example.AppColorTest --tests com.example.ScreenshotTest && exit 0
+            ./gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest --tests com.example.TypingRulesTest --tests com.example.SmartTypingTest --tests com.example.TouchTest --tests com.example.AppColorTest --tests com.example.VoiceModelsTest --tests com.example.ScreenshotTest && exit 0
             sleep $((attempt * 45))
           done
           exit 1

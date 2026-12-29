@@ -18,6 +18,9 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    // Phones only: the speech library is large and these two cover them.
+    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -116,6 +119,9 @@ dependencies {
   // implementation(libs.googleid)
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
+  // Offline speech recognition for voice typing (Apache 2.0).
+  implementation("net.java.dev.jna:jna:5.18.1@aar")
+  implementation("com.alphacephei:vosk-android:0.3.75@aar")
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor)

@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Voice typing: the microphone, and the internet to download the speech models once. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <!-- Chameleon mode reads the icon of the app being typed in. -->
@@ -11,13 +14,6 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <package android:name="com.goat.account" />
-        <intent>
-            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
-        </intent>
-        <!-- Voice typing keyboards, to switch to one. -->
-        <intent>
-            <action android:name="android.view.InputMethod" />
-        </intent>
     </queries>
 
     <application
@@ -40,13 +36,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name=".ime.VoiceActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service
             android:name=".ime.GoatKeyboardService"

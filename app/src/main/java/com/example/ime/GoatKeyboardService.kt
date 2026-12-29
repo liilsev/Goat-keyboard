@@ -121,7 +121,7 @@ class GoatKeyboardService : InputMethodService(),
         clipHistory = ClipHistory(applicationContext)
         accountSync = AccountSync(applicationContext)
         serviceScope.launch { accountSync.sync() }
-        voiceInput = VoiceInput(this)
+        voiceInput = VoiceInput(this, serviceScope) { spoken -> handleSpoken(spoken) }
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).addPrimaryClipChangedListener(clipListener)
     }
 
@@ -199,12 +199,7 @@ class GoatKeyboardService : InputMethodService(),
                             onCursorMove = { steps -> handleCursorMove(steps) },
                             // Nothing is dictated into password boxes.
                             onVoice = if (passwordField.value) null else {
-                                {
-                                    voiceInput.start(
-                                        settings.activeLanguageCode.replace('_', '-'),
-                                        currentInputEditorInfo?.packageName.orEmpty(),
-                                    )
-                                }
+                                { voiceInput.toggle(settings.activeLanguageCode) }
                             },
                             voiceStatus = voiceInput.status.value,
                             clipHistory = clipHistory,
@@ -322,7 +317,6 @@ class GoatKeyboardService : InputMethodService(),
             screenColor.value = null
         }
         watchScreenColor()
-        info?.packageName?.let { app -> VoiceInput.take(app)?.let { handleSwipeWord(it, spoken = true) } }
         info?.packageName?.let { app ->
             serviceScope.launch {
                 appColor.value = withContext(Dispatchers.Default) { AppColor.of(applicationContext, app) }
@@ -366,7 +360,7 @@ class GoatKeyboardService : InputMethodService(),
     override fun onFinishInputView(finishingInput: Boolean) {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        voiceInput.clear()
+        voiceInput.stop()
         colorWatch?.cancel()
         // Picks up theme, word and snippet changes made from the keyboard itself.
         serviceScope.launch { accountSync.syncIfStale() }
@@ -376,7 +370,7 @@ class GoatKeyboardService : InputMethodService(),
     override fun onDestroy() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
-        voiceInput.clear()
+        voiceInput.release()
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).removePrimaryClipChangedListener(clipListener)
         serviceScope.cancel()
         super.onDestroy()
@@ -500,6 +494,13 @@ class GoatKeyboardService : InputMethodService(),
         lastAutoCorrection = null
         swipedWord = word
         if (!spoken) currentToken.value = word
+    }
+
+    /** Speech arrives in lower case, so a new sentence gets its capital here. */
+    private fun handleSpoken(words: String) {
+        val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.trimEnd()
+        val starts = before != null && (before.isEmpty() || before.last() in ".!?\n")
+        handleSwipeWord(if (starts) words.replaceFirstChar { it.uppercase() } else words, spoken = true)
     }
 
     private fun handleCursorMove(steps: Int) {

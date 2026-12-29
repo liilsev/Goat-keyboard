@@ -2,3 +2,6 @@ Word lists in app/src/main/assets/dict are derived from FrequencyWords by Hermit
 (https://github.com/hermitdave/FrequencyWords), built from OpenSubtitles, and are
 licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
 They were trimmed and, for English, extended with common contractions.
+
+Voice typing uses Vosk (https://alphacephei.com/vosk), Apache License 2.0. Its speech models
+are downloaded from the Vosk site when the user asks; the Arabic (Tunisian) one is by LINTO.

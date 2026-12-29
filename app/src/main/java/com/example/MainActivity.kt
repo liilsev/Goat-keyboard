@@ -3,6 +3,7 @@ package com.example
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import kotlinx.coroutines.launch
@@ -42,7 +43,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +86,25 @@ class MainActivity : ComponentActivity() {
                 GoatKeyboardApp()
             }
         }
+        openedForVoice(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openedForVoice(intent)
+    }
+
+    private fun openedForVoice(intent: Intent?) {
+        if (intent?.getBooleanExtra(SET_UP_VOICE, false) != true) return
+        intent.removeExtra(SET_UP_VOICE)
+        voiceRequested.value = true
+    }
+
+    companion object {
+        const val SET_UP_VOICE = "set_up_voice"
+
+        /** Set when the keyboard sends the user here; the home screen then scrolls to voice typing. */
+        val voiceRequested = mutableStateOf(false)
     }
 }
 
@@ -92,6 +114,9 @@ private fun GoatKeyboardApp(
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
+    LaunchedEffect(MainActivity.voiceRequested.value) {
+        if (MainActivity.voiceRequested.value) vm.selectTab(StudioTab.HOME)
+    }
     val playgroundText by vm.playgroundText.collectAsStateWithLifecycle()
     val currentToken by vm.currentToken.collectAsStateWithLifecycle()
     val previousWord by vm.previousWord.collectAsStateWithLifecycle()

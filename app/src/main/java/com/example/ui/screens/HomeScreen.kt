@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.MainActivity
 import com.example.data.AccountState
 import com.example.data.AccountStatus
 import com.example.data.AccountSync
@@ -96,10 +97,13 @@ fun HomeScreen(
             )
         }
         if (imeStatus != ImeActivationState.ACTIVE_DEFAULT) SetupCard(imeStatus)
+        val voiceFirst = MainActivity.voiceRequested.value
+        if (voiceFirst) VoiceCard()
         AccountCard(account, settings)
         RgbCard(settings, onUpdateSettings)
         TryCard()
         TypingCard(settings, onUpdateSettings)
+        if (!voiceFirst) VoiceCard()
         SnippetCard(settings, onUpdateSettings)
         ClipboardCard()
         HomeCard("Look") {
@@ -183,7 +187,7 @@ private fun ScreenMatchRow(settings: KeyboardSettings, onUpdateSettings: ((Keybo
 }
 
 @Composable
-private fun HomeCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun HomeCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = Modifier
