@@ -102,7 +102,7 @@ class VoiceInput(
                     val text = read(hypothesis, "partial")
                     if (text.isEmpty() || service !== speech || text == status.value) return
                     status.value = text
-                    wait(QUIET_MS)
+                    stopAfter(QUIET_MS)
                 }
 
                 // A pause in speech: type that sentence and keep listening.
@@ -111,7 +111,7 @@ class VoiceInput(
                     if (text.isEmpty() || service !== speech) return
                     onText(text)
                     status.value = LISTENING
-                    wait(QUIET_MS)
+                    stopAfter(QUIET_MS)
                 }
 
                 override fun onFinalResult(hypothesis: String?) {
@@ -127,7 +127,7 @@ class VoiceInput(
                 override fun onTimeout() = Unit
             })
             status.value = LISTENING
-            wait(FIRST_WORDS_MS)
+            stopAfter(FIRST_WORDS_MS)
         } catch (e: Exception) {
             stop()
             show("The microphone is busy")
@@ -137,7 +137,7 @@ class VoiceInput(
     private fun read(hypothesis: String?, key: String): String =
         runCatching { JSONObject(hypothesis.orEmpty()).optString(key) }.getOrDefault("").trim()
 
-    private fun wait(millis: Long) {
+    private fun stopAfter(millis: Long) {
         handler.removeCallbacks(quiet)
         handler.postDelayed(quiet, millis)
     }
