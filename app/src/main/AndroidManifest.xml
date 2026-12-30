@@ -31,10 +31,8 @@
             android:label="@string/app_name"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            <!-- No LAUNCHER category: the app stays out of the app drawer. Settings open from
+                 the keyboard itself and from the system's keyboard settings (method.xml). -->
         </activity>
 
         <service
