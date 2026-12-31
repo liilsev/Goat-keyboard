@@ -15,8 +15,8 @@ android {
     applicationId = "com.goat.keyboard"
     minSdk = 24
     targetSdk = 37
-    versionCode = 2
-    versionName = "GK-1.0.2Beta"
+    versionCode = 3
+    versionName = "GK-1.0.3Beta"
 
     // Phones only: the speech library is large and these two cover them.
     ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
