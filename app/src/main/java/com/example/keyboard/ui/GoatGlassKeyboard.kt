@@ -968,6 +968,25 @@ private fun SuggestionToolbar(
             }
         }
 
+        // Emoji button
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (emojiActive) accent.copy(alpha = 0.28f) else pillBg)
+                .clickable(onClick = onOpenEmoji)
+                .padding(horizontal = 8.dp, vertical = 7.dp)
+                .semantics { contentDescription = "Emoji" }
+                .testTag("toolbar_emoji_button"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.EmojiEmotions,
+                contentDescription = null,
+                tint = if (emojiActive) accent else ink.copy(alpha = 0.85f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
         // Scrollable smart suggestions, next-word predictions & auto-correct candidate
         Row(
             modifier = Modifier
@@ -1027,25 +1046,6 @@ private fun SuggestionToolbar(
                 contentDescription = null,
                 tint = if (themeOpen) accent else ink.copy(alpha = 0.85f),
                 modifier = Modifier.size(17.dp)
-            )
-        }
-
-        // Emoji button
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (emojiActive) accent.copy(alpha = 0.28f) else pillBg)
-                .clickable(onClick = onOpenEmoji)
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-                .semantics { contentDescription = "Emoji" }
-                .testTag("toolbar_emoji_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.EmojiEmotions,
-                contentDescription = null,
-                tint = if (emojiActive) accent else ink.copy(alpha = 0.85f),
-                modifier = Modifier.size(18.dp)
             )
         }
     }
