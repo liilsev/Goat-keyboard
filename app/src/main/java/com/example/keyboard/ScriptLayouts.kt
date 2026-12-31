@@ -180,9 +180,9 @@ object ScriptLayouts {
         // ─── ARABIC & PERSO-ARABIC (RTL) ──────────────────────
         "arabic" to KeyboardLayout(
             id = "arabic",
-            row1 = listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
+            row1 = listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"),
             row2 = listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
-            row3 = listOf("ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ"),
+            row3 = listOf("ئ", "ء", "ؤ", "ر", "ذ", "لا", "ى", "ة", "و", "ز", "ظ"),
             hasShiftCase = false,
             numberRow = listOf("١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "٠"),
             alternates = mapOf(
@@ -190,9 +190,11 @@ object ScriptLayouts {
                 "ه" to listOf("ة", "ھ"),
                 "ي" to listOf("ى", "ئ", "ے"),
                 "و" to listOf("ؤ"),
-                "د" to listOf("ذ", "ڈ"),
-                "ر" to listOf("ز", "ڑ", "ژ"),
-                "ج" to listOf("چ", "ح", "خ"),
+                "د" to listOf("ڈ"),
+                "ذ" to listOf("ژ"),
+                "ر" to listOf("ڑ"),
+                "ز" to listOf("ژ"),
+                "ج" to listOf("چ"),
                 "ك" to listOf("ک", "گ"),
                 "ب" to listOf("پ")
             )

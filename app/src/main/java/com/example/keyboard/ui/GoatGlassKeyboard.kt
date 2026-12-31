@@ -984,6 +984,24 @@ fun GoatGlassKeyboard(
                             }
                         )
 
+                        GlassActionKey(
+                            icon = Icons.Default.EmojiEmotions,
+                            contentDescription = "Emoji",
+                            settings = settings,
+                            height = keyHeight,
+                            cornerRadius = keyCorner,
+                            rgbColor = keyRgbColor(0.70f),
+                            rgbReactiveOnly = rgbReactiveOnly,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("key_emoji")
+                                .trackKey(registry, "emoji"),
+                            onClick = {
+                                hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
+                                mode = LayoutMode.EMOJI
+                            }
+                        )
+
                         GlassSpacebarKey(
                             label = activeLang.spaceLabel,
                             settings = settings,
@@ -1007,24 +1025,6 @@ fun GoatGlassKeyboard(
                                     onSwitchLanguage(enabledLangs[nextIdx].code)
                                     mode = LayoutMode.ALPHA
                                 }
-                            }
-                        )
-
-                        GlassActionKey(
-                            icon = Icons.Default.EmojiEmotions,
-                            contentDescription = "Emoji",
-                            settings = settings,
-                            height = keyHeight,
-                            cornerRadius = keyCorner,
-                            rgbColor = keyRgbColor(0.70f),
-                            rgbReactiveOnly = rgbReactiveOnly,
-                            modifier = Modifier
-                                .weight(0.95f)
-                                .testTag("key_emoji")
-                                .trackKey(registry, "emoji"),
-                            onClick = {
-                                hapticEngine.perform(KeyFeedbackType.MODIFIER_TAP, settings, view)
-                                mode = LayoutMode.EMOJI
                             }
                         )
 
